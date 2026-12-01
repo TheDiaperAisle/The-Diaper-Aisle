@@ -357,6 +357,23 @@ def page_image(raw):
     return min(imgs, key=lambda u: imgs[u][0]) if imgs else None
 
 
+def page_shows(raw):
+    """the ASIN Amazon actually rendered. A version Amazon no longer offers (owner 2026-12-01: Sunkiss TrustPlus L
+    60-count and Masterpiece Grey S/M 40-count cases) lands on the product's default version, usually a bag, so the
+    page's price belongs to another listing. None when the page does not say."""
+    m = re.search(r'"currentAsin"\s*:\s*"(\w+)"', raw)
+    return m.group(1) if m else None
+
+
+def page_moved(raw, asin):
+    """'other' when the page shows a different listing but still offers this one as a version (can't be priced from
+    this page), 'gone' when the listing is no longer among the product's versions, None when the page is this listing."""
+    cur = page_shows(raw)
+    if not cur or cur == asin:
+        return None
+    return "other" if asin in page_siblings(raw) else "gone"
+
+
 def page_gone(raw):
     """Amazon's 'page not found' page (the listing was taken down). A robot check or empty answer is NOT gone."""
     return bool(re.search(r"couldn.t find that page|Page Not Found|looking for something\?", raw, re.I)) \
@@ -686,6 +703,12 @@ def main(out, prev):
             errors.append(f"page {a}: {e}")
             continue
         watch[a]["last"] = today
+        moved = page_moved(raw, a) if 'id="productTitle"' in raw else None
+        if moved == "gone":
+            watch.pop(a, None)   # no longer offered: stop watching it
+            continue
+        if moved:
+            continue   # Amazon showed another version: its price is not this one's
         off = page_offer(raw)
         if not off:
             continue
@@ -729,9 +752,12 @@ def main(out, prev):
             break
         if raw is None:
             continue
-        if page_gone(raw):
-            gone_asins.add(a)
+        moved = page_moved(raw, a) if 'id="productTitle"' in raw else None
+        if page_gone(raw) or moved == "gone":
+            gone_asins.add(a)   # page taken down, or the version is no longer offered (Amazon lands on another one)
             continue
+        if moved == "other":
+            continue   # Amazon showed another version: keep carrying this one, try again another day
         if 'id="productTitle"' not in raw:
             continue   # robot check or unreadable: keep carrying it, try again another day
         off = page_offer(raw)
@@ -779,7 +805,9 @@ def main(out, prev):
                 break
             continue
         lookups += 1
-        if 'id="productTitle"' in raw:   # a real product page, not a block or captcha page
+        if 'id="productTitle"' in raw and page_moved(raw, a):
+            qcache[a] = {"d": today, "moved": page_shows(raw)}   # another version's page: none of its facts are this one's
+        elif 'id="productTitle"' in raw:   # a real product page, not a block or captcha page
             r = by_asin[a]
             size = page_size(raw) or r["size"]
             qcache[a] = {"n": page_qty(raw), "size": page_size(raw), "cap": page_cap(raw, size, r["cat"]),

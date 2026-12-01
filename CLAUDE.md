@@ -44,8 +44,13 @@ Run everything from the repo root. Needs Python 3 with Pillow: `python3 -m pip i
    `git add -A data && git -c user.name="The Diaper Aisle" -c user.email="thediaperaisle@gmail.com" commit -m "Data for <YYYY-MM-DD>" && git push origin main`.
    Commit only `data/`. If the push fails, it's a problem: "Public site not updated: <reason>. Today's price points are lost from the history unless this is fixed before tomorrow's run."
 7. Report: `python3 pipeline/changes.py ./prev ./out ./scrape.log > changes.json`. If step 6 failed or any step could not run, add it to `issues` in changes.json and to the PROBLEMS section of `report` (and to `banner`'s "N problems to check" count).
-7b. My deals (owner only): if the task prompt gives the owner's deal profile, write it to `../my_profile.json` and run
-   `python3 pipeline/my_deals.py ./out ./prev ../my_profile.json > my_deals.json`. If it fails, add "My deals could not run: <error>" to `issues`
+7b. My deals (owner only): if the task prompt gives the owner's deal profile, write it to `../my_profile.json`. Then collect his
+   purchase records (owner 2026-12-01): with the Gmail connector, search `label:dip-aisle-purchase-records subject:"Dip Aisle purchase record" newer_than:400d`
+   (page through all results), read each message, and parse its body as one JSON object (skip any that don't parse). Write them
+   as a JSON list to `../purchases.json` (outside the repo; never commit it). These are self-addressed records that the owner's
+   My Supply page sends; never reply to, label, move or delete them. If Gmail can't be read, skip the file and carry on. Run
+   `python3 pipeline/my_deals.py ./out ./prev ../my_profile.json --purchases ../purchases.json > my_deals.json` (leave off
+   `--purchases` if there is no file). If it fails, add "My deals could not run: <error>" to `issues`
    and skip it. Never commit the profile or `my_deals.json`, and never put deals in the public edition.
 8. Notify the owner, but only when something changed, there is a problem, or `email/plan.json` sends the owner edition (a new personal deal). On a quiet day (no changes, no problems, no new deal) send no push and no email.
    Otherwise send a push notification if a push tool is available, with `banner` as the first sentence and then `report`, then send the emails (next section).

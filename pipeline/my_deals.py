@@ -20,6 +20,9 @@ price per piece is at or below the owner's benchmark for its absorbency tier, or
 tier (more capacity for less: "upgrade"). Benchmarks = the cheapest in-stock price today of the products the owner
 already uses in that tier (falls back to yesterday's price when all of them are sold out).
 
+Purchase records: `--purchases FILE` (a JSON list the daily run builds from the "Dip Aisle purchase record" emails in
+thediaperaisle@gmail.com, see CLAUDE.md step 7b) sets "paid" from the owner's real purchases.
+
 Daily vs weekly (owner 2026-11-19: the same matches every day were too much): on most days only deals that CHANGED
 are listed (new today, delivered price down DROP_PCT% or more since yesterday, or a new lowest price), with a count
 of the unchanged ones; on WEEKLY_DAY (Monday) the full list. `--full` forces the full list.
@@ -105,8 +108,39 @@ def dppd(r):
     return (d if d is not None and not quoted else r["ppd"]), (d is None or quoted)
 
 
-def run(out_dir, prev_dir, profile_path, full=None):
+def paid_from_records(path, days=365):
+    """Owner's 12-month average delivered price per tier from his purchase records (JSON list written by the daily run
+    from the 'Dip Aisle purchase record' emails). Each record: {id, t (ms), tier, qty, total, ...}; {void: id} cancels one."""
+    try:
+        recs = json.load(open(path))
+    except Exception:  # noqa
+        return {}
+    voids = {r["void"] for r in recs if isinstance(r, dict) and r.get("void")}
+    cut = (datetime.datetime.now().timestamp() - days * 86400) * 1000
+    by = {}
+    seen = set()
+    for r in recs:
+        if not isinstance(r, dict) or r.get("void") or r.get("id") in voids or r.get("id") in seen:
+            continue
+        seen.add(r.get("id"))
+        try:
+            t, q, tot = float(r["t"]), float(r["qty"]), float(r["total"])
+        except Exception:  # noqa
+            continue
+        if t < cut or q <= 0 or tot <= 0 or not r.get("tier"):
+            continue
+        b = by.setdefault(r["tier"], [0.0, 0.0])
+        b[0] += q
+        b[1] += tot
+    return {k: {"avg": round(v[1] / v[0], 3), "qty": int(v[0])} for k, v in by.items() if v[0]}
+
+
+def run(out_dir, prev_dir, profile_path, full=None, purchases=None):
     prof = json.load(open(profile_path))
+    if purchases:
+        paid = paid_from_records(purchases)
+        if paid:
+            prof["paid"] = {**(prof.get("paid") or {}), **paid}
     rows, prev = load_rows(out_dir), load_rows(prev_dir)
     hist = load_hist(out_dir) or load_hist(prev_dir)
     prev_by_id = {r["id"]: r for r in prev}
@@ -269,5 +303,12 @@ def to_text(groups, bench, tiers, full=True, unchanged=0):
 
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--full"]
-    print(json.dumps(run(args[0], args[1], args[2], full=True if "--full" in sys.argv else None), indent=1, ensure_ascii=False))
+    argv = sys.argv[1:]
+    pur = None
+    if "--purchases" in argv:
+        i = argv.index("--purchases")
+        pur = argv[i + 1] if i + 1 < len(argv) else None
+        del argv[i:i + 2]
+    args = [a for a in argv if a != "--full"]
+    print(json.dumps(run(args[0], args[1], args[2], full=True if "--full" in sys.argv else None, purchases=pur),
+                     indent=1, ensure_ascii=False))

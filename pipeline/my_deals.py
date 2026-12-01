@@ -10,6 +10,11 @@ All prices are DELIVERED prices per piece to Ontario (package price + that store
 package, as the tracker's Delivered column), so a cheap bag with a flat shipping fee is not mistaken for a deal.
 Where shipping is only quoted at checkout, the shelf price is used and the deal says "+ shipping".
 
+The profile may carry "paid": {tier: {"avg": $/piece, "qty": n, "since": date}} — the owner's own average delivered price
+over the last 12 months, from his purchase log. Where it exists it is that tier's benchmark (what he really pays);
+otherwise the benchmark is today's cheapest price of what he already uses. Each tier also reports the market median
+(in-stock listings he can wear, delivered, likely price errors dropped).
+
 A listing is a deal when it is a diaper or booster the owner can wear (size/fit rules below), in stock, and its
 price per piece is at or below the owner's benchmark for its absorbency tier, or below the benchmark of a LOWER
 tier (more capacity for less: "upgrade"). Benchmarks = the cheapest in-stock price today of the products the owner
@@ -19,7 +24,7 @@ Daily vs weekly (owner 2026-11-19: the same matches every day were too much): on
 are listed (new today, delivered price down DROP_PCT% or more since yesterday, or a new lowest price), with a count
 of the unchanged ones; on WEEKLY_DAY (Monday) the full list. `--full` forces the full list.
 """
-import datetime, glob, json, os, sys
+import datetime, glob, json, os, statistics, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from changes import delivered  # same shipping rules as the tracker page (Ontario)
@@ -127,6 +132,11 @@ def run(out_dir, prev_dir, profile_path, full=None):
         if cur is None or best["_d"] < cur["ppd"]:
             bench[o["tier"]] = {"ppd": round(best["_d"], 2), "name": o["name"], "store": best["store"], "url": best.get("url")}
 
+    for tid, pd in (prof.get("paid") or {}).items():
+        if pd and pd.get("avg"):
+            bench[tid] = {"ppd": round(float(pd["avg"]), 2), "name": "your 12-month average", "store": "", "url": None, "paid": True,
+                          "qty": pd.get("qty")}
+
     def is_deal(r, ti, rows_tiers):
         """(beats, upgrade_from) where beats = the tier benchmark beaten (own tier or a lower one)."""
         best = None
@@ -138,6 +148,7 @@ def run(out_dir, prev_dir, profile_path, full=None):
         return best
 
     deals = {}
+    market = {}
     for r in rows:
         if not live(r) or r.get("cat") not in ("diaper", "booster"):
             continue
@@ -159,6 +170,10 @@ def run(out_dir, prev_dir, profile_path, full=None):
                 continue
             ti = nd + bi
             beat = is_deal(r, ti, range(nd, ti + 1))
+        mk = market.setdefault(tiers[ti]["id"], {})
+        ck = r.get("ck") or r["id"]
+        if ck not in mk or r["_d"] < mk[ck]:
+            mk[ck] = r["_d"]
         if beat is None:
             continue
         h = [p[1] for p in hist.get(r["id"], [])]
@@ -196,6 +211,12 @@ def run(out_dir, prev_dir, profile_path, full=None):
     total = len(deals)
     changed = sum(1 for d in deals.values() if d["changed"])
 
+    med = {}
+    for tid, mk in market.items():
+        xs = list(mk.values())
+        m0 = statistics.median(xs)
+        xs = [x for x in xs if x >= 0.4 * m0]   # drop likely price errors
+        med[tid] = {"median": round(statistics.median(xs), 2), "n": len(xs)}
     out = []
     for t in tiers:
         ds = [d for d in deals.values() if d["tier"] == t["id"] and (full or d["changed"])]
@@ -205,10 +226,11 @@ def run(out_dir, prev_dir, profile_path, full=None):
             continue
         lim = prof.get("max_per_tier", 6)
         out.append({"tier": t["id"], "name": t["name"], "range": [t["min"], t["max"]], "benchmark": bench.get(t["id"]),
+                    "market": med.get(t["id"]), "paid": (prof.get("paid") or {}).get(t["id"]),
                     "deals": ds[:lim], "more": max(0, len(ds) - lim)})
     new_count = sum(1 for d in deals.values() if d["new"])
     shown = sum(len(g["deals"]) + g["more"] for g in out)
-    res = {"benchmarks": bench, "groups": out, "new_count": new_count, "changed": changed, "total": total,
+    res = {"benchmarks": bench, "market": med, "groups": out, "new_count": new_count, "changed": changed, "total": total,
            "full": full, "unchanged": total - shown, "count": sum(len(g["deals"]) for g in out),
            "notify": bool(changed or (full and total)),
            "text": to_text(out, bench, tiers, full, total - shown)}
@@ -231,7 +253,9 @@ def to_text(groups, bench, tiers, full=True, unchanged=0):
     for g in groups:
         b = g["benchmark"]
         lines.append("")
-        lines.append(f'{g["name"]} · {rng(g)}' + (f' · your price ${b["ppd"]:.2f} ({b["name"]})' if b else ""))
+        mk = g.get("market") or {}
+        lines.append(f'{g["name"]} · {rng(g)}' + (f' · you pay ${b["ppd"]:.2f} ({b["name"]})' if b else "")
+                     + (f' · market median ${mk["median"]:.2f}' if mk.get("median") else ""))
         for d in g["deals"]:
             tags = [x for x in (d["fit_label"], f'beats your {names[d["beats"]].lower()} price' if d["upgrade"] else "",
                                 "new" if d["new"] else "", f'down {d["drop_pct"]:.0f}%' if (d.get("drop_pct") or 0) >= DROP_PCT else "",

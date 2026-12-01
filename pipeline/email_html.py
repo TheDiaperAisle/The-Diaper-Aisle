@@ -162,7 +162,13 @@ def deals_section(deals):
     rows = ""
     for g in deals["groups"]:
         b = g.get("benchmark")
-        bl = f' &middot; you pay {money(b["ppd"])} delivered ({e(b["name"])})' if b else ""
+        bl = f' &middot; you pay {money(b["ppd"])} ({e(b["name"])})' if b else ""
+        mk = g.get("market") or {}
+        if mk.get("median"):
+            bl += f' &middot; market {money(mk["median"])}'
+            if b and b.get("paid"):
+                diff = round((1 - b["ppd"] / mk["median"]) * 100)
+                bl += f' &middot; <b style="color:{GREEN_DEEP if diff >= 0 else RED_DEEP};">{abs(diff)}% {"under" if diff >= 0 else "over"} market</b>'
         rows += (f'''
     <tr><td style="font-family:{FONT};font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;
         color:{PURPLE};padding:14px 0 2px 0;border-bottom:1px solid {MIST};">{e(g["name"])} &middot; {_rng(g)}

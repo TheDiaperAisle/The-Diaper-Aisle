@@ -343,6 +343,9 @@ def _dnc_words(t):
 
 
 DNC_BAG_DEFAULT = {"ABUniverse": 10}   # every ABU bag holds 10
+# bags in a plain 'CASE' when no store states the case size: Little for Big, 10 a bag, 4 bags a case (owner 2026-12-09,
+# the usual case for 10-count bags; unconfirmed)
+DNC_CASE_BAGS = {"Little for Big": 4}
 
 
 def dnc_reference(title):
@@ -409,6 +412,8 @@ def fetch_daynitecare(base):
                     fmt = f"Case of {int(n.group(1)) * bag}"
                 elif re.search(r"case", lab, re.I) and case:
                     fmt = f"Case of {case}"
+                elif re.search(r"case", lab, re.I) and bag and brand in DNC_CASE_BAGS:
+                    fmt = f"Case of {DNC_CASE_BAGS[brand] * bag}"
                 else:
                     fmt = "Case"
             if fi is not None:

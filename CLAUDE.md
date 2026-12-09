@@ -10,6 +10,7 @@ Owner: Nick (nicholas.dumoulin2@gmail.com). The tracker covers adult disposable 
 - `index.html` + `app/`: the tracker page (all tabs and Trends), built from `redesign/` (React + Tailwind; `cd redesign && npm ci && npm run build` rewrites only `index.html` and `app/`). It reads `data/` and `shipping.json`. Design docs: `redesign/DESIGN-SYSTEM.md`, `redesign/DESIGN-PLAN.md`. Change the page only when the owner asks, never during the daily run, and never hand-edit `index.html` or `app/`: edit `redesign/src` and rebuild.
 - `shipping.json`: shipping rules per store and province (the page's delivered prices and `pipeline/changes.py`'s). Edit it directly; no rebuild needed. Background in `docs/SHIPPING.md`.
 - `trends.html`, `v2/index.html`: redirects to the tracker (old links).
+- `tools/supply_sync.py`: builds the compact product list (brand, name, size, capacity, packs, tier) that the owner's My Supply page uses to check products in his order emails (step 7c).
 - `tools/publish.py`: copies a scraper output folder into `data/` and updates `data/meta.json` doc counts.
 - `pipeline/scraper.py`: the stores (Healthwick, ABUniverse, MyDips, AgeComfort via Shopify `/products.json`; Rearz via BigCommerce pages + price API; Well.ca, GoodNites only, via its product sitemap and product pages; Little Northwood via its Ecwid storefront API; DayNiteCare via Shopify `/products.json`, matched to other stores). Writes `out/`.
 - `pipeline/amazon.py`: adds Amazon.ca listings through the Firecrawl API. Needs `FIRECRAWL_API_KEY` in the environment (never commit the key, never print it). Imports `scraper.py` from its own folder.
@@ -52,6 +53,12 @@ Run everything from the repo root. Needs Python 3 with Pillow: `python3 -m pip i
    `python3 pipeline/my_deals.py ./out ./prev ../my_profile.json --purchases ../purchases.json > my_deals.json` (leave off
    `--purchases` if there is no file). If it fails, add "My deals could not run: <error>" to `issues`
    and skip it. Never commit the profile or `my_deals.json`, and never put deals in the public edition.
+7c. My Supply tracker list (owner 2026-12-09): `python3 tools/supply_sync.py . ../supply-sync` (outside the repo). Then, with the
+   ArtifactData tool on the owner's My Supply artifact (https://claude.ai/artifact/68MLWLt89QQnH62sW4knoW): `list` the collection
+   `tracker` (for each document's `version`), then one `batch` that `set`s `tracker/catalog-0..N` from `../supply-sync/catalog-N.json`
+   and `tracker/index` from `index.json` via `file_path`, each with its `if_version` (omit it for a new document), and `delete`s any
+   `catalog-N` beyond today's count. My Supply uses this list to fill in products from order emails that aren't in his inventory yet.
+   If the tool is unavailable or the write fails, skip it (not a problem for the report). Write nothing else to that artifact.
 8. Notify the owner, but only when something changed, there is a problem, or `email/plan.json` sends the owner edition (a new personal deal). On a quiet day (no changes, no problems, no new deal) send no push and no email.
    Otherwise send a push notification if a push tool is available, with `banner` as the first sentence and then `report`, then send the emails (next section).
 9. Final reply: the report, plus one line on which emails went out.

@@ -464,6 +464,14 @@ def dnc_apply_refs(rows, products):
         if ref and r.get("cat") != "booster":
             r["pid"], r["line"] = ref["pid"], ref["line"]
             r["name"] = f'{r["brand"]} {ref["line"]}'
+            # capacity: the maker's own store first, then the other stores (owner 2026-12-09: DayNiteCare still quotes
+            # Lil Squirts Splash's old 4100 mL; Rearz states 6000 mL)
+            same = [x for x in REF_ROWS if x.get("pid") == ref["pid"] and x.get("cap") and x.get("store") != "DayNiteCare"]
+            sized = [x for x in same if x.get("size") == r.get("size")] or same
+            own = [x for x in sized if x.get("store") == r.get("brand")] or sized
+            if own:
+                r["cap"] = best_cap(own)
+                r["cap_src"] = "store"
     return rows
 
 

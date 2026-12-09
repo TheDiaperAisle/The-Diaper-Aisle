@@ -380,6 +380,19 @@ def dnc_reference(title):
     return best["brand"], best["line"], common("Bag"), common("Case"), common("Sample"), best["rows"][0]["pid"]
 
 
+def dnc_desc_counts(body):
+    """counts a DayNiteCare description states: ({size: (per bag, per case)}, bags per case).
+    'M: 14 per bag / 42 per case L: 12 per bag / 36 per case', '8 diapers per bag / 6 Bags per case'"""
+    t = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", body or "")))
+    by = {}
+    for m in re.finditer(r"\b(X{0,3}L|M|S|Small|Medium|Large|X-?Large|XX-?Large)\s*:\s*(\d+)\s*per bag"
+                         r"(?:\s*/\s*(\d+)\s*per case)?", t, re.I):
+        sz = size_of(m.group(1)) or m.group(1).upper()
+        by[sz] = (int(m.group(2)), int(m.group(3)) if m.group(3) else None)
+    b = re.search(r"(\d+)\s*bags?\s*per\s*case", t, re.I)
+    return by, int(b.group(1)) if b else None
+
+
 def fetch_daynitecare(base):
     """DayNiteCare (Shopify) diapers. Its titles rarely name the brand and its formats give no counts ('BAG', '4 BAGS',
     'CASE 3 bags'), so each product is matched to the same product at another store for brand, name and bag size
@@ -399,9 +412,15 @@ def fetch_daynitecare(base):
         bag = bag or DNC_BAG_DEFAULT.get(brand)
         is_sample = bool(re.search(r"sample", t, re.I))
         fi = next((i for i, n in enumerate(opts) if re.search(r"format|pack|qty|quantity", n, re.I)), None)
+        si = next((i for i, n in enumerate(opts) if re.search(r"size|taille", n, re.I)), None)
+        desc_by, desc_bags = dnc_desc_counts(p.get("body_html"))   # the description's own counts, after other stores'
+        bag0, case0 = bag, case
         new_vals = {}
         for v in p["variants"]:
             lab = v.get(f"option{fi + 1}") if fi is not None else None
+            per = desc_by.get(size_of(v.get(f"option{si + 1}") or "") if si is not None else None, (None, None))
+            bag = bag0 or per[0]
+            case = case0 or per[1] or (desc_bags * bag if desc_bags and bag else None)
             if is_sample:
                 fmt = f"Sample pack of {sample or 2}"
             elif lab is None or re.fullmatch(r"\s*bags?\s*", lab, re.I):

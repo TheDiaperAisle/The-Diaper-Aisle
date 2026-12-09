@@ -181,6 +181,9 @@ def parse_results(raw):
         title = re.sub(r"^\s*sponsored\s+ad\s*[–—:-]\s*", "", title, flags=re.I)
         brand = h2[0] if len(h2) > 1 else ""
         pr = re.search(r'<span class="a-price"[^>]*><span class="a-offscreen">\$([\d,]+\.\d{2})<', b)
+        if re.search(r"No featured offers available", b, re.I):
+            pr = None   # the only price shown is another seller's lowest offer, not this listing's (owner 2026-12-09:
+                        # Abena Slip Premium M4 84-count showed $24.27)
         img = re.search(r'<img class="s-image" src="([^"]+)"', b)
         out.append({"asin": asin, "brand": brand, "title": title.strip(),
                     "price": float(pr.group(1).replace(",", "")) if pr else None,
@@ -334,6 +337,11 @@ def page_siblings(raw):
         return {a: " ".join(v) for a, v in json.loads(m.group(1)).items()} if m else {}
     except ValueError:
         return {}
+
+
+def page_no_offer(raw):
+    """the page has no featured (buy box) offer: only other sellers' offers behind 'See All Buying Options'"""
+    return bool(re.search(r"No featured offers available|id=\"buybox-see-all-buying-choices\"", raw))
 
 
 def page_offer(raw):

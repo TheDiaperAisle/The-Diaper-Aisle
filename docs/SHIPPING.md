@@ -24,3 +24,6 @@ Assumed: free shipping on orders $35+ for items sold by Walmart; below $35 the f
 
 ## Little Northwood (added 2026-11-20)
 Free shipping in Canada on orders over $150 CAD before tax (standard regions). Below $150 the fee is calculated at checkout, so the tracker shows the price before shipping with a "+ shipping" tag. Remote or northern regions get a $20 discount over $150 instead of free shipping. Source: https://littlenorthwood.com/products/pages/shipping-payment
+
+## DayNiteCare (added 2026-12-09)
+Ontario and Quebec: free shipping on orders of $149+ before tax; below that the fee is set at checkout ("+ shipping" on the tracker). Other provinces: a flat $19.99 on every order. Remote areas, PO boxes and oversized packages may pay more. Source: https://daynitecare.ca/pages/expedition (its robots.txt disallows /policies/ and the cart, so no checkout quotes).

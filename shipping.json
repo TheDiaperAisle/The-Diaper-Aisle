@@ -835,6 +835,81 @@
      ]
     ]
    }
+  },
+  "DayNiteCare": {
+   "summary": "Ontario and Quebec: free shipping on orders $149+ (before tax); below $149 the fee is set at checkout. Other provinces: $19.99 flat on every order. Remote areas and oversized packages may pay more.",
+   "source": "DayNiteCare shipping page (daynitecare.ca/pages/expedition)",
+   "verified": false,
+   "rules": {
+    "ON": [
+     [
+      0,
+      null
+     ],
+     [
+      149,
+      0
+     ]
+    ],
+    "QC": [
+     [
+      0,
+      null
+     ],
+     [
+      149,
+      0
+     ]
+    ],
+    "MB": [
+     [
+      0,
+      19.99
+     ]
+    ],
+    "AB": [
+     [
+      0,
+      19.99
+     ]
+    ],
+    "SK": [
+     [
+      0,
+      19.99
+     ]
+    ],
+    "BC": [
+     [
+      0,
+      19.99
+     ]
+    ],
+    "NB": [
+     [
+      0,
+      19.99
+     ]
+    ],
+    "NS": [
+     [
+      0,
+      19.99
+     ]
+    ],
+    "PE": [
+     [
+      0,
+      19.99
+     ]
+    ],
+    "NL": [
+     [
+      0,
+      19.99
+     ]
+    ]
+   }
   }
  }
 }

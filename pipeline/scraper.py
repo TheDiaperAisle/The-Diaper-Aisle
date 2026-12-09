@@ -27,8 +27,19 @@ STORES = [
     # Little Northwood (owner 2026-11-20): its own-brand diapers, an Ecwid (Lightspeed) store read through the
     # storefront API its own pages use (catalog listing + per-size price and stock)
     ("Little Northwood", "https://littlenorthwood.com"),
+    # DayNiteCare (owner 2026-12-09): Quebec ABDL/incontinence shop (Rearz, ABU, Tykables, Little for Big, ...), Shopify
+    ("DayNiteCare", "https://daynitecare.ca"),
 ]
-VIA = {"Rearz": "bigcommerce", "Well.ca": "wellca", "Walmart": "manual", "Little Northwood": "ecwid"}
+VIA = {"Rearz": "bigcommerce", "Well.ca": "wellca", "Walmart": "manual", "Little Northwood": "ecwid",
+       "DayNiteCare": "daynitecare"}
+# Yesterday's rows (set by main from the prev folder): DayNiteCare names products without brand or pack counts, so
+# they are matched to the same products at other stores
+REF_ROWS = []
+# DayNiteCare: not diapers (cloth training pants, plastic pants, accessories) and lines no other store names
+DNC_SKIP = re.compile(r"training pant|waterproof pant|pvc|plastic pant|pacifier|\bbib\b|sticker|tote|gift card|clip", re.I)
+DNC_BRAND_HINT = [(r"^abu\b", "ABUniverse"), (r"^(?:new\s+)?rearz\b", "Rearz"), (r"^bambino\b", "Bambino"),
+                  (r"^tykables\b", "Tykables"), (r"^in ?control\b", "InControl"), (r"mermaid tales", "Rearz"),
+                  (r"cloth back|potty pants|goth brat", "Little for Big")]
 ECWID_STORE = {"Little Northwood": 131538540}
 ECWID_API = "https://app.ecwid.com/storefront/api/v1"
 ECWID_CATEGORIES = r"diaper|couche|booster|pull"   # categories read; the rest (plush, onesies, pins) are not diapers
@@ -323,6 +334,114 @@ def fetch_ecwid(base, store, delay=0.5):
     return out
 
 
+def _dnc_words(t):
+    t = re.sub(r"\*?\s*sample\b|\bv\d\b|™|:.*$", " ", t.lower())
+    return set(re.findall(r"[a-z0-9]+", t)) - {"adult", "diapers", "diaper", "briefs", "brief", "rearz", "abu", "new", "the",
+                                                  "tapes", "ultra", "absorbent", "cloth", "back", "overnight", "all", "night",
+                                                  "abuniverse", "bambino", "tykables", "4", "printed", "release", "mega"}
+
+
+DNC_BAG_DEFAULT = {"ABUniverse": 10}   # every ABU bag holds 10
+
+
+def dnc_reference(title):
+    """(brand, line, bag count, case count, sample count) of the same product at another store, or None.
+    A line matches when all its words appear in the title; the longest matching line wins."""
+    w = _dnc_words(title)
+    named = next((b for pat, b in DNC_BRAND_HINT if re.search(pat, title, re.I)), None)
+    cands = {}
+    for r in REF_ROWS:
+        if r.get("store") in ("DayNiteCare",) or r.get("cat") not in ("diaper", "pullup", "booster"):
+            continue
+        if named and r.get("brand") != named:
+            continue   # the title names another brand ('Rearz Dinosaur Elite' is not Trest Elite)
+        lw = _dnc_words(r.get("line") or "")
+        if lw and lw <= w:
+            c = cands.setdefault(r["pid"], {"n": len(lw), "rows": [], "brand": r["brand"], "line": r["line"]})
+            c["rows"].append(r)
+    if not cands:
+        return None
+    def counted(c):   # rows with a pack count, at stores other than Amazon first
+        return sum(1 for r in c["rows"] if r.get("qty") and r["store"] != "Amazon")
+    best = max(cands.values(), key=lambda c: (c["n"], counted(c), len(c["rows"])))
+    def common(pkg):
+        for amazon_ok in (False, True):
+            c = {}
+            for r in best["rows"]:
+                if r.get("pkg") == pkg and r.get("qty") and (amazon_ok or r["store"] != "Amazon"):
+                    c[r["qty"]] = c.get(r["qty"], 0) + 1
+            if c:
+                return max(c, key=c.get)
+        return None
+    return best["brand"], best["line"], common("Bag"), common("Case"), common("Sample"), best["rows"][0]["pid"]
+
+
+def fetch_daynitecare(base):
+    """DayNiteCare (Shopify) diapers. Its titles rarely name the brand and its formats give no counts ('BAG', '4 BAGS',
+    'CASE 3 bags'), so each product is matched to the same product at another store for brand, name and bag size
+    (owner rule 2026-11-01: other stores' figures first). Unmatched products keep the brand their title names."""
+    out = []
+    for p in _fetch_store(base):
+        t = p["title"]
+        opts = [o["name"] for o in p.get("options") or []]
+        if opts in (["Title"], []) or DNC_SKIP.search(t):
+            continue   # single items (cleaning supplies, toys) and non-diapers
+        ref = dnc_reference(t)
+        brand = ref[0] if ref else next((b for pat, b in DNC_BRAND_HINT if re.search(pat, t, re.I)), None)
+        if not brand:
+            continue
+        line = ref[1] if ref else re.sub(r"^(?:new\s+)?(?:abu|rearz|bambino|tykables)\s+", "", re.sub(r"\*?\s*sample\b", "", t, flags=re.I), flags=re.I).strip()
+        bag, case, sample = (ref[2], ref[3], ref[4]) if ref else (None, None, None)
+        bag = bag or DNC_BAG_DEFAULT.get(brand)
+        is_sample = bool(re.search(r"sample", t, re.I))
+        fi = next((i for i, n in enumerate(opts) if re.search(r"format|pack|qty|quantity", n, re.I)), None)
+        new_vals = {}
+        for v in p["variants"]:
+            lab = v.get(f"option{fi + 1}") if fi is not None else None
+            if is_sample:
+                fmt = f"Sample pack of {sample or 2}"
+            elif lab is None or re.fullmatch(r"\s*bags?\s*", lab, re.I):
+                fmt = f"Bag of {bag}" if bag else "Bag"
+            else:
+                n = re.search(r"(\d+)\s*bag", lab, re.I)
+                if n and bag:
+                    fmt = f"Case of {int(n.group(1)) * bag}"
+                elif re.search(r"case", lab, re.I) and case:
+                    fmt = f"Case of {case}"
+                else:
+                    fmt = "Case"
+            if fi is not None:
+                v[f"option{fi + 1}"] = fmt
+                new_vals.setdefault(fi, []).append(fmt)
+            else:
+                v["option2" if len(opts) == 1 else "option1"] = fmt
+        for i, vals in new_vals.items():
+            p["options"][i]["values"] = list(dict.fromkeys(vals))
+        if fi is None:
+            p["options"].append({"name": "Pack", "values": list(dict.fromkeys(v.get("option2") for v in p["variants"]))})
+        p["title"] = f"{'Sample ' if is_sample else ''}{brand} {line}"
+        if ref:
+            p["_ref"] = {"pid": ref[5], "line": line}   # keep the matched product's name and compare key
+        p["vendor"] = brand
+        p["product_type"] = "Booster Pads" if re.search(r"booster", t, re.I) else "Adult Diapers"
+        out.append(p)
+    if not out:
+        raise RuntimeError("no diaper products found on DayNiteCare")
+    return out
+
+
+def dnc_apply_refs(rows, products):
+    """DayNiteCare rows take the matched product's pid, name and compare key (the generic title parser can trim words,
+    e.g. 'Pink' in Rearz 'Princess Pink' as if it were a colour)."""
+    refs = {f"DayNiteCare|{p['handle']}": p["_ref"] for p in products if p.get("_ref")}
+    for r in rows:
+        ref = refs.get(r.get("t"))
+        if ref and r.get("cat") != "booster":
+            r["pid"], r["line"] = ref["pid"], ref["line"]
+            r["name"] = f'{r["brand"]} {ref["line"]}'
+    return rows
+
+
 def fetch_manual(store):
     """Hand-entered listings for a store that cannot be read automatically, as Shopify-shaped dicts.
     manual_prices.json: {"Walmart": {"items": [{"id", "url", "title", "size", "count", "price", "in_stock", "checked",
@@ -371,6 +490,8 @@ def _fetch_store(base, via=None, store=None):
         return fetch_wellca(base)
     if via == "ecwid":
         return fetch_ecwid(base, store)
+    if via == "daynitecare":
+        return fetch_daynitecare(base)
     if via == "bigcommerce":
         return fetch_bigcommerce(base)
     out, page = [], 1
@@ -433,6 +554,8 @@ def is_diaper(store, p):
         return pt == "Diapers"
     if store == "AgeComfort" and re.search(r"\bcloth\b", t, re.I):
         return False
+    if store == "DayNiteCare":
+        return pt == "Adult Diapers"   # fetch_daynitecare keeps only diapers
     if store == "Rearz" and re.search(r"\bunderwear\b", t, re.I):
         # Rearz product_type is the page's breadcrumb, which can read 'Subscribe & Save' instead of the category
         return True
@@ -716,7 +839,9 @@ VENDOR_ALIAS = {re.sub(r"\W", "", c.lower()): c for c, _ in BRANDS}
 VENDOR_ALIAS.update({"forsite": "Forsite Health", "forsitehealth": "Forsite Health", "fitright": "FitRight",
                      "incontrolbedry": "InControl", "becausemarket": "Because", "threadedarmour": "Threaded Armor",
                      "betterdry": "BetterDry", "lfb": "Little for Big"})
-RETAILERS = {"", "none", "healthwickcanada", "healthwick", "mydips", "abuniversecanada", "agecomfort"}
+RETAILERS = {"", "none", "healthwickcanada", "healthwick", "mydips", "abuniversecanada", "agecomfort",
+             # DayNiteCare lists its own company as the vendor: the brand comes from the title
+             "94814886quebecincpjndaynitecare", "pjninc", "pjndaynitecare", "daynitecare"}
 
 
 def brand_of(store, p):
@@ -1450,6 +1575,11 @@ def main():
     today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-4))).strftime("%Y-%m-%d")
     all_rows, status = [], {}
     fetched = {}
+    global REF_ROWS
+    if prev and os.path.isdir(prev):
+        for f in sorted(os.listdir(prev)):
+            if f.startswith("catalog-") and f.endswith(".json"):
+                REF_ROWS += json.load(open(os.path.join(prev, f))).get("rows", [])
     for store, base in STORES:
         try:
             fetched[store] = fetch_store(base, VIA.get(store), store)
@@ -1461,6 +1591,7 @@ def main():
             continue
         try:
             rows = parse_store(store, base, fetched[store])
+            rows = dnc_apply_refs(rows, fetched[store]) if VIA.get(store) == "daynitecare" else rows
             if VIA.get(store) == "manual":   # hand-entered: show when the price was checked
                 chk = {f"{store}|{p['handle']}": p["_checked"] for p in fetched[store]}
                 for r in rows:

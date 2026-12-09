@@ -336,8 +336,9 @@ def fetch_ecwid(base, store, delay=0.5):
 
 def _dnc_words(t):
     t = re.sub(r"\*?\s*sample\b|\bv\d\b|™|:.*$", " ", t.lower())
-    return set(re.findall(r"[a-z0-9]+", t)) - {"adult", "diapers", "diaper", "briefs", "brief", "rearz", "abu", "new", "the",
-                                                  "tapes", "ultra", "absorbent", "cloth", "back", "overnight", "all", "night",
+    words = {x[:-1] if len(x) > 3 and x.endswith("s") and not x.endswith("ss") else x for x in re.findall(r"[a-z0-9]+", t)}
+    return words - {"adult", "diapers", "diaper", "briefs", "brief", "rearz", "abu", "new", "the",
+                                                  "tape", "ultra", "absorbent", "cloth", "back", "overnight", "all", "night", "diaper", "brief",
                                                   "abuniverse", "bambino", "tykables", "4", "printed", "release", "mega"}
 
 
@@ -414,11 +415,11 @@ def fetch_daynitecare(base):
                 v[f"option{fi + 1}"] = fmt
                 new_vals.setdefault(fi, []).append(fmt)
             else:
-                v["option2" if len(opts) == 1 else "option1"] = fmt
+                v[f"option{len(opts) + 1}"] = fmt   # a new Pack option after the store's own ones
         for i, vals in new_vals.items():
             p["options"][i]["values"] = list(dict.fromkeys(vals))
         if fi is None:
-            p["options"].append({"name": "Pack", "values": list(dict.fromkeys(v.get("option2") for v in p["variants"]))})
+            p["options"].append({"name": "Pack", "values": list(dict.fromkeys(v.get(f"option{len(opts) + 1}") for v in p["variants"]))})
         p["title"] = f"{'Sample ' if is_sample else ''}{brand} {line}"
         if ref:
             p["_ref"] = {"pid": ref[5], "line": line}   # keep the matched product's name and compare key

@@ -137,7 +137,7 @@ def bc_parse_page(raw, url):
     if img:
         img = re.sub(r"/stencil/[^/]+/", "/stencil/160w/", html.unescape(img))
     options = []
-    fields = list(re.finditer(r'<div class="form-field"[^>]*data-product-option-id="(\d+)"', raw))
+    fields = list(re.finditer(r'<div class="form-field\b[^"]*"[^>]*data-product-option-id="(\d+)"', raw))
     for i, fm in enumerate(fields):
         end = fields[i + 1].start() if i + 1 < len(fields) else fm.end() + 8000
         seg = raw[fm.end():min(end, fm.end() + 8000)]
@@ -155,6 +155,13 @@ def bc_parse_page(raw, url):
         except ValueError:
             bc = {}
     desc = html.unescape(prod_ld.get("description") or "")
+    if not desc:   # Rearz page redesign (2026-12-15): no Product JSON-LD; the description sits in the 'About' panel
+        md = re.search(r'<div class="productView-description[^"]*">(.*?)(?=<div class="rz-info__panel|</section>)', raw, re.S)
+        if md:
+            t = re.sub(r"<(script|style)\b.*?</\1>", " ", md.group(1), flags=re.S)
+            t = re.sub(r"<br\s*/?>|</(?:p|li|div|h\d|tr)>", "\n", t, flags=re.I)
+            t = html.unescape(re.sub(r"<[^>]+>", " ", t)).replace("\xa0", " ")
+            desc = "\n".join(re.sub(r"[ \t]+", " ", l).strip() for l in t.splitlines() if l.strip())
     return pid.group(1), title, crumbs, desc, img, options, bc.get("product_attributes") or {}
 
 

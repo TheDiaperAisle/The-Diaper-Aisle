@@ -1,5 +1,6 @@
 {
  "sales": [
-  {"store": "AgeComfort", "pct": 15, "code": "BX15", "from": "2026-12-26", "until": "2026-12-27"}
+  {"store": "AgeComfort", "pct": 15, "code": "BX15", "from": "2026-12-26", "until": "2026-12-27"},
+  {"store": "MyDips", "pct": 10, "from": "2026-12-25", "until": "2026-12-26", "except": ["lil-soaker"], "note": "Comes off in the cart, no code needed. Not on Lil Soaker."}
  ]
 }

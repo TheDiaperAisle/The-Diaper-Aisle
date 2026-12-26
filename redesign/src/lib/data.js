@@ -116,7 +116,8 @@ const lowestOf = (g, get) => {
 export function applyShip(rows, groups, prov, sales = new Map()) {
   rows.forEach(r => {
     r.ship = undefined; r.dpd = null; r.shipq = false; r.dpl = null; r.lowest = false; r.win = false; r.reg = null;
-    r.sale = (r.price != null && sales.get(r.store)) || null;
+    const sale = sales.get(r.store);
+    r.sale = sale && r.price != null && !(sale.except || []).includes(r.id.split("|")[1]) ? sale : null;   // except = product handles
     r.pay = r.sale ? Math.round(r.price * (100 - r.sale.pct)) / 100 : r.price;
     r.ppay = r.sale && r.qty ? Math.round(r.pay / r.qty * 1000) / 1000 : r.ppd;
     if (!r.qty) return;

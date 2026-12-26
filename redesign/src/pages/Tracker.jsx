@@ -27,8 +27,9 @@ export default function Tracker({ cat, data }) {
   const [mine, setMine] = useLocal("dipaisle.sales", { list: [] });
   const [adding, setAdding] = useState(false);
   const sales = useMemo(() => activeSales([...data.sales, ...(Array.isArray(mine.list) ? mine.list : []).map(s => ({ ...s, mine: true }))]), [data.sales, mine]);
+  const best = useMemo(() => bestByStore(sales), [sales]);   // the sales that change prices
   const F = { ...BLANK(), ...st.tabs[cat], ...(sizeChips ? { sz: st.size || [] } : {}) };
-  if (!sales.length) F.win = false;   // a saved "cheapest with the sale" filter ends with the sale
+  if (!best.size) F.win = false;   // a saved "cheapest with the sale" filter ends with the sale
   const set = patch => setSt(s => {
     const { sz, ...rest } = patch;
     const next = { ...s, tabs: { ...s.tabs, [cat]: { ...BLANK(), ...s.tabs[cat], ...(sizeChips ? rest : patch) } } };
@@ -61,13 +62,13 @@ export default function Tracker({ cat, data }) {
 
   useEffect(() => { setLimit(PAGE); }, [cat, q, JSON.stringify(F), st.prov]);   // eslint-disable-line
   // delivered prices depend on the province and the sales; a new object each time, so the lists below re-sort
-  const shipped = useMemo(() => { applyShip(data.rows, data.groups, st.prov, bestByStore(sales)); return {}; }, [data.rows, data.groups, st.prov, sales]);
+  const shipped = useMemo(() => { applyShip(data.rows, data.groups, st.prov, best); return {}; }, [data.rows, data.groups, st.prov, best]);
   const catRows = useMemo(() => data.rows.filter(r => r.cat === cat), [data.rows, cat, shipped]);
   const sort = cat !== "booster" && ["dl", "dw"].includes(F.sort.k) ? { k: "dpd", dir: "asc" } : F.sort;
   const list = useMemo(() => filterRows(data.rows, { ...F, q }, cat).sort(compare(sort)),
     [data.rows, cat, shipped, q, JSON.stringify({ ...F, q: "" }), sort.k, sort.dir]);   // eslint-disable-line
-  const wins = useMemo(() => sales.length ? filterRows(data.rows, { ...F, q, win: true }, cat).length : 0,
-    [data.rows, cat, shipped, sales, q, JSON.stringify({ ...F, q: "" })]);   // eslint-disable-line
+  const wins = useMemo(() => best.size ? filterRows(data.rows, { ...F, q, win: true }, cat).length : 0,
+    [data.rows, cat, shipped, best, q, JSON.stringify({ ...F, q: "" })]);   // eslint-disable-line
   const stores = useMemo(() => [...new Set([...catRows.map(r => r.store), ...Object.keys(data.meta?.stores || {})])].sort(), [catRows, data.meta]);
   const r = openId ? data.rows.find(x => x.id === openId) : null;
 
@@ -109,7 +110,7 @@ export default function Tracker({ cat, data }) {
         </div>
         {adding && <SaleForm id="sale-form" stores={stores} onClose={() => setAdding(false)}
           onAdd={s => setMine(m => ({ list: [...activeSales(m.list).filter(x => x.store !== s.store), s] }))} />}
-        {data.status === "ready" && sales.length > 0 && <SaleBar sales={sales} one={one} wins={wins} winsOn={F.win} onWins={() => set({ win: !F.win })}
+        {data.status === "ready" && sales.length > 0 && <SaleBar sales={sales} applied={best.size > 0} one={one} wins={wins} winsOn={F.win} onWins={() => set({ win: !F.win })}
           onRemove={s => setMine(m => ({ list: m.list.filter(x => !(x.store === s.store && x.pct === s.pct && x.until === s.until)) }))} />}
 
         {/* toolbar */}

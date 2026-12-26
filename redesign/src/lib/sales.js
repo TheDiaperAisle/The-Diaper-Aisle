@@ -1,4 +1,5 @@
-// Store-wide sales and coupon codes that the listed prices don't include: {store, pct, code?, from?, until, except?, note?}.
+// Store-wide sales and coupon codes that the listed prices don't include: {store, pct, code?, from?, until, except?, note?, apply?}.
+// apply: false = shown in the sale bar only, prices left alone (already in the listed prices, or it has a condition).
 // Shared ones: sales.json at the site root (everyone sees them; no rebuild needed). Added on the page: this browser only.
 export const SALES_URL = import.meta.env.VITE_SALES || "sales.json";
 
@@ -14,6 +15,6 @@ export const activeSales = (sales, on = today()) => (Array.isArray(sales) ? sale
 // codes rarely stack, so a store with several sales gets its biggest one
 export function bestByStore(active) {
   const m = new Map();
-  active.forEach(s => { if (!(m.get(s.store)?.pct >= s.pct)) m.set(s.store, s); });
+  active.forEach(s => { if (s.apply !== false && !(m.get(s.store)?.pct >= s.pct)) m.set(s.store, s); });
   return m;
 }

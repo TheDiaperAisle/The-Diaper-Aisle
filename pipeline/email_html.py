@@ -205,6 +205,35 @@ def deals_section(deals):
     return section("My deals" if deals.get("full", True) else "My deals: changed today", deals.get("count", 0), rows, GREEN_DEEP)
 
 
+def sales_sections(d):
+    """store-wide sales running now (both editions), and the ones only the owner can settle (sales_to_check)"""
+    from changes import sale_dates, short_day
+    out = []
+    check, active = d.get("sales_to_check", []), d.get("active_sales", [])
+    if check:
+        rows = ""
+        for s in check:
+            pct = f'{s["pct"]:g}% off' if isinstance(s.get("pct"), (int, float)) else "Sale"
+            det = " · ".join(x for x in (f'code {s["code"]}' if s.get("code") else "", s.get("terms") or "",
+                                         f'to {short_day(s["until"])}' if short_day(s.get("until")) else "") if x)
+            why = e(s["why"][:1].upper() + s["why"][1:]) + (". Still on the tracker." if s.get("running") else ". Not on the tracker.")
+            rows += item_row(pct, det, s.get("store") or "Unknown store", "", sub=why)
+        out.append(section("Sales to check", len(check), rows, RED_DEEP))
+    if active:
+        new = [(s["store"], s["pct"], s["until"]) for s in d.get("new_sales", [])]
+        rows = ""
+        for s in active:
+            right = (f'<div style="font-size:15px;line-height:20px;font-weight:700;color:{GREEN_DEEP};">{s["pct"]:g}% off</div>'
+                     + (f'<div style="padding-top:4px;">{pill("New", CYAN, INK)}</div>' if (s["store"], s["pct"], s["until"]) in new else ""))
+            sub = f'Code <b style="color:{INK};">{e(s["code"])}</b>' if s.get("code") else ""
+            sub = " &middot; ".join(x for x in (sub, e((s.get("note") or "").rstrip("."))) if x)
+            rows += item_row(s["store"], sale_dates(s), "", right, sub=sub)
+        rows += f'''
+    <tr><td style="padding:8px 0;font-family:{FONT};font-size:13px;line-height:18px;color:{TEAL};">Prices in this email are the stores\' listed prices. The tracker shows prices with the sale.</td></tr>'''
+        out.append(section("Store sales", len(active), rows, GREEN_DEEP))
+    return out
+
+
 def render(d, date, logo_src="cid:att0", deals=None):
     """logo_src: 'cid:att0' = the email's first attachment (LOGO_FILE, inline=true). Gmail rewrites it to the
     attachment's Content-ID; other src forms (cid:0, https://...) are stripped by the Gmail connector."""
@@ -214,11 +243,17 @@ def render(d, date, logo_src="cid:att0", deals=None):
     # headline: the banner without the per-store breakdowns (the sections below carry those)
     headline = re.sub(r"\s*\([^()]*\)", "", banner).replace("; ", ", ")
     headline = re.sub(r", ([^,]*)$", r" and \1", headline) if headline.count(",") else headline
-    quiet = not (changes or back or oos or new or gone or issues)
+    quiet = not (changes or back or oos or new or gone or issues or d.get("new_sales") or d.get("sales_to_check"))
 
     # ---- summary badges ----
     up = sum(1 for c in changes if c["new"] > c["old"])
     badges = []
+    if d.get("new_sales"):
+        n = len(d["new_sales"])
+        badges.append(pill(f"% {n} new sale{'s' if n != 1 else ''}", GREEN, INK))
+    if d.get("sales_to_check"):
+        n = len(d["sales_to_check"])
+        badges.append(pill(f"! {n} sale{'s' if n != 1 else ''} to check", WHITE, RED_DEEP, RED_DEEP))
     if issues:
         badges.append(pill(f"! {len(issues)} to check", RED_DEEP, WHITE))
     if changes:
@@ -251,6 +286,8 @@ def render(d, date, logo_src="cid:att0", deals=None):
     <tr><td style="padding:10px 0;border-bottom:1px solid {MIST};font-family:{FONT};font-size:14px;line-height:20px;color:{INK};">
       <span style="color:{RED_DEEP};font-weight:700;">!</span>&nbsp; {e(i)}</td></tr>''' for i in issues[:MAX_ROWS]) + more_row(len(issues) - MAX_ROWS)
         body.append(section("Problems", len(issues), rows, RED_DEEP))
+
+    body += sales_sections(d)
 
     if changes:
         def change_row(c):
@@ -333,7 +370,7 @@ def render(d, date, logo_src="cid:att0", deals=None):
     # drop comments and blank lines: the daily run pastes this into the Gmail tool, so keep it small
     return re.sub(r"\n\s*\n", "\n", re.sub(r"[ \t]*<!--.*?-->", "", out))
 
-CHANGE_KEYS = ("price_changes", "back_in_stock", "out_of_stock", "new_listings", "removed_listings")
+CHANGE_KEYS = ("price_changes", "back_in_stock", "out_of_stock", "new_listings", "removed_listings", "new_sales")
 TRACKER_LINE = "Tracker: " + TRACKER
 
 
@@ -342,9 +379,10 @@ def has_changes(d):
 
 
 def public_view(d):
-    """The edition for everyone except the owner: same changes, no problems (owner 2026-10-30)."""
-    p = dict(d, issues=[])
-    banner = re.sub(r";?\s*\d+ problems? to check", "", d.get("banner", "")).replace(": .", ":").rstrip(" .;") + "."
+    """The edition for everyone except the owner: same changes, no problems (owner 2026-10-30) and no
+    unsettled sales (owner 2026-12-26)."""
+    p = dict(d, issues=[], sales_to_check=[])
+    banner = re.sub(r";?\s*\d+ (?:problem|sale)s? to check", "", d.get("banner", "")).replace(": .", ":").rstrip(" .;") + "."
     if banner.strip() in ("Dip Aisle:.", "Dip Aisle."):
         banner = "Dip Aisle: no price or stock changes today."
     p["banner"] = banner
@@ -354,7 +392,7 @@ def public_view(d):
         if i == 0:
             out.append(banner)
             continue
-        if re.match(r"PROBLEMS \(\d+\)$", ln):
+        if re.match(r"(?:PROBLEMS|SALES TO CHECK) \(\d+\)$", ln):
             skip = True
             if out and out[-1] == "":
                 out.pop()
@@ -380,6 +418,11 @@ def subject(view, date):
     for key, word in (("out_of_stock", "sold out"), ("back_in_stock", "back"), ("new_listings", "new"), ("removed_listings", "removed")):
         if view.get(key):
             parts.append(f"{len(view[key])} {word}")
+    if view.get("new_sales"):
+        parts.insert(0, ", ".join(f"{s['store']} {s['pct']:g}% off" for s in view["new_sales"][:2]))
+    if view.get("sales_to_check"):
+        n = len(view["sales_to_check"])
+        parts.append(f"{n} sale{'s' if n != 1 else ''} to check")
     if view.get("issues"):
         parts.append(f"⚠ {len(view['issues'])} to check")
     try:
@@ -447,7 +490,7 @@ def build(changes_json, date, outdir, deals_json=None):
     deals = json.load(open(deals_json)) if deals_json and os.path.exists(deals_json) else None
     new_deals = bool(deals and deals.get("notify", deals.get("new_count")))
     plan = {}
-    for name, view, send in (("owner", d, has_changes(d) or bool(d.get("issues")) or new_deals),
+    for name, view, send in (("owner", d, has_changes(d) or bool(d.get("issues") or d.get("sales_to_check")) or new_deals),
                              ("public", public_view(d), has_changes(d))):
         plan[name] = {"send": send}
         if not send:

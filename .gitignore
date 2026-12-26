@@ -9,6 +9,7 @@ __pycache__/
 *.pyc
 .env
 my_deals.json
+sales_report.json
 my_profile.json
 
 # Claude Code / design skills: per-machine files

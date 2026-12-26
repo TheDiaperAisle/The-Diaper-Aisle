@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Dip Aisle: daily change + data-issue report, comparing yesterday's data (PREV_DIR) with today's (OUT_DIR).
 
-Usage:  python3 changes.py PREV_DIR OUT_DIR [SCRAPE_LOG]
+Usage:  python3 changes.py PREV_DIR OUT_DIR [SCRAPE_LOG] [SALES_REPORT]
   SCRAPE_LOG = the scraper's stderr (python3 scraper.py ./out ./prev 2> scrape.log)
+  SALES_REPORT = pipeline/sales.py's output: store sales running today, and the ones the owner has to check
 Prints JSON with:
   price_changes, back_in_stock, out_of_stock, new_listings, removed_listings  (lists)
   issues   (list of data-quality problems found during the scrape)
@@ -10,7 +11,7 @@ Prints JSON with:
   report   (the full plain-text report)
 Stale (carried-forward) rows are ignored for change detection, since they were not re-read today.
 """
-import json, os, re, sys
+import datetime, json, os, re, sys
 from collections import Counter
 
 NO_CAP_BRANDS = {"TENA", "Prevail", "Attends"}  # capacity usually not advertised; never flag it as missing
@@ -100,9 +101,37 @@ def money(x):
     return f"${x:.2f}"
 
 
+def short_day(s):
+    """'2026-12-27' -> 'Dec 27'; anything else -> ''"""
+    try:
+        d = datetime.date.fromisoformat(s)
+    except (TypeError, ValueError):
+        return ""
+    return f"{d.strftime('%b')} {d.day}"
+
+
+def sale_dates(s):
+    a, b = short_day(s.get("from")), short_day(s["until"])
+    return f"{a} to {b}" if a and a != b else f"{b} only" if a else f"to {b}"
+
+
+def sale_line(s):
+    code = f" with code {s['code']}" if s.get("code") else ""
+    return f"- {s['store']}: {s['pct']:g}% off{code}, {sale_dates(s)}" + (f". {s['note'].rstrip('.')}" if s.get("note") else "")
+
+
+def check_line(s):
+    pct = f"{s['pct']:g}% off" if isinstance(s.get("pct"), (int, float)) else "a sale"
+    bits = [f"code {s['code']}" if s.get("code") else "", s.get("terms") or "", f"to {short_day(s.get('until'))}" if short_day(s.get("until")) else ""]
+    tail = " (still on the tracker)" if s.get("running") else " (not on the tracker)"
+    return f"- {s.get('store') or 'Unknown store'}: {pct}" + "".join(f", {b}" for b in bits if b) + f": {s['why']}{tail}"
+
+
 def main():
     prev_dir, out_dir = sys.argv[1], sys.argv[2]
     log = open(sys.argv[3], errors="replace").read() if len(sys.argv) > 3 and os.path.exists(sys.argv[3]) else None
+    sales = json.load(open(sys.argv[4], encoding="utf-8")) if len(sys.argv) > 4 and os.path.exists(sys.argv[4]) else {}
+    active_sales, new_sales, sales_to_check = sales.get("active", []), sales.get("new", []), sales.get("check", [])
     prev, out = load_rows(prev_dir), load_rows(out_dir)
     pmeta, ometa = load_meta(prev_dir), load_meta(out_dir)
     stale_stores = {r["store"] for r in out.values() if r.get("stale")}
@@ -239,6 +268,9 @@ def main():
             return f"all {next(iter(c))}"
         return ", ".join(f"{s} {n}" for s, n in c.most_common())
     head = []
+    if new_sales:
+        head.append(f"{len(new_sales)} new store sale{'s' if len(new_sales) != 1 else ''} ("
+                    + ", ".join(f"{s['store']} {s['pct']:g}%" for s in new_sales) + ")")
     if changes:
         up = sum(1 for c in changes if c["new"] > c["old"])
         dirs = " / ".join(x for x in (f"{up} up" if up else "", f"{len(changes) - up} down" if len(changes) - up else "") if x)
@@ -251,6 +283,8 @@ def main():
         head.append(f"{len(new)} new ({by_store(new)})")
     if gone:
         head.append(f"{len(gone)} removed ({by_store(gone)})")
+    if sales_to_check:
+        head.append(f"{len(sales_to_check)} sale{'s' if len(sales_to_check) != 1 else ''} to check")
     if issues:
         head.append(f"{len(issues)} problem{'s' if len(issues) != 1 else ''} to check")
     banner = "Dip Aisle: " + ("; ".join(head) if head else "no price or stock changes today") + "."
@@ -264,7 +298,8 @@ def main():
             if grp:
                 out.append((f"{title} · {CAT_NAMES.get(cat, 'OTHER')}", [fmt(x) for x in grp]))
         return out
-    sections = [("PROBLEMS", [f"- {i}" for i in issues])]
+    sections = [("PROBLEMS", [f"- {i}" for i in issues]), ("SALES TO CHECK", [check_line(s) for s in sales_to_check]),
+                ("STORE SALES", [sale_line(s) for s in active_sales])]
     sections += by_cat("PRICE CHANGES", changes, lambda c: f"- {c['item']}: {money(c['old'])} → {money(c['new'])} ({c['pct']:+.1f}%)" + delivered_note(c)
                          + (" · ⚠ LARGE PRICE SWING" if c.get("swing") else ""))
     sections += by_cat("BACK IN STOCK", back, lambda x: f"- {x['item']}: {money(x['price'])}" + delivered_note(x))
@@ -275,7 +310,8 @@ def main():
         if items:
             lines += ["", f"{title} ({len(items)})"] + items
     print(json.dumps({"price_changes": changes, "back_in_stock": back, "out_of_stock": oos, "new_listings": new,
-                      "removed_listings": gone, "issues": issues, "banner": banner, "report": "\n".join(lines)},
+                      "removed_listings": gone,
+                      "active_sales": active_sales, "new_sales": new_sales, "sales_to_check": sales_to_check, "issues": issues, "banner": banner, "report": "\n".join(lines)},
                      ensure_ascii=False, indent=1))
 
 

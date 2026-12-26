@@ -45,7 +45,7 @@ export function SaleForm({ id, stores, onAdd, onClose }) {
 }
 
 // the sales in effect, and how many listings became the cheapest because of them
-export function SaleBar({ sales, wins, winsOn, onWins, onRemove, one }) {
+export function SaleBar({ sales, applied, wins, winsOn, onWins, onRemove, one }) {
   return (
     <section aria-label="Sales applied" className="card mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2">
       <ul className="flex min-w-0 flex-1 basis-72 flex-wrap gap-x-6">
@@ -63,7 +63,7 @@ export function SaleBar({ sales, wins, winsOn, onWins, onRemove, one }) {
       {wins > 0 || winsOn
         ? <button type="button" aria-pressed={winsOn} onClick={onWins} className={"chip " + (winsOn ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-card hover:border-accent")}>
             <span className="num">{wins.toLocaleString()}</span> now cheapest with the sale</button>
-        : <span className="text-sm text-muted">No {one} listing here becomes the cheapest with the sale.</span>}
+        : applied && <span className="text-sm text-muted">No {one} listing here becomes the cheapest with the sale.</span>}
     </section>
   );
 }

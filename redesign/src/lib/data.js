@@ -45,7 +45,7 @@ export function filterOptions(id, cat, rows) {
   return [];
 }
 
-export const BLANK = () => ({ q: "", b: [], sz: [], p: [], a: [], vr: [], w: [], s: false, best: false, stores: [], sort: { k: "dpd", dir: "asc" } });
+export const BLANK = () => ({ q: "", b: [], sz: [], p: [], a: [], vr: [], w: [], s: false, best: false, win: false, stores: [], sort: { k: "dpd", dir: "asc" } });
 
 // formatting
 const CAD2 = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", currencyDisplay: "narrowSymbol", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -102,20 +102,34 @@ export function prepareRows(docs) {
   return { rows: all, groups };
 }
 
-// delivered price for the chosen province, then "Lowest" per product + size (in stock, known shipping, no samples)
-export function applyShip(rows, groups, prov) {
+// what an order of just this pack costs per piece; free-shipping minimums are checked on the price after the sale
+function deliver(r, price, prov) {
+  const f = shipFee(r.store, price, prov);
+  return { ship: f, shipq: f === null, dpd: f === undefined ? null : Math.round((price + (f || 0)) / r.qty * 1000) / 1000 };
+}
+const lowestOf = (g, get) => {
+  const live = g.filter(r => r.avail && r.qty && r.pkg !== "Sample").map(get).filter(x => x.dpd != null && !x.shipq);
+  return live.length ? Math.min(...live.map(x => x.dpd)) : null;
+};
+// sale price (pay, ppay = per piece) and delivered price for the chosen province, then "Lowest" per product + size
+// (in stock, known shipping, no samples). win = the lowest only because of a sale. price and ppd stay the store's own.
+export function applyShip(rows, groups, prov, sales = new Map()) {
   rows.forEach(r => {
-    r.ship = undefined; r.dpd = null; r.shipq = false; r.dpl = null; r.lowest = false;
+    r.ship = undefined; r.dpd = null; r.shipq = false; r.dpl = null; r.lowest = false; r.win = false; r.reg = null;
+    r.sale = (r.price != null && sales.get(r.store)) || null;
+    r.pay = r.sale ? Math.round(r.price * (100 - r.sale.pct)) / 100 : r.price;
+    r.ppay = r.sale && r.qty ? Math.round(r.pay / r.qty * 1000) / 1000 : r.ppd;
     if (!r.qty) return;
-    const f = shipFee(r.store, r.price, prov);
-    r.ship = f; r.shipq = f === null;
-    if (f !== undefined) r.dpd = Math.round((r.price + (f || 0)) / r.qty * 1000) / 1000;
+    Object.assign(r, deliver(r, r.pay, prov));
+    r.reg = r.sale ? deliver(r, r.price, prov) : { shipq: r.shipq, dpd: r.dpd };   // without the sale
     if (r.dpd != null && r.cap) r.dpl = Math.round(r.dpd / (r.cap / 1000) * 1000) / 1000;
   });
   groups.forEach(g => {
-    const live = g.filter(r => r.avail && r.dpd != null && !r.shipq && r.pkg !== "Sample");
-    const low = live.length ? Math.min(...live.map(r => r.dpd)) : null;
-    g.forEach(r => { r.lowest = r.nst > 1 && low != null && r.avail && !r.shipq && r.pkg !== "Sample" && r.dpd === low; });
+    const low = lowestOf(g, r => r), was = sales.size ? lowestOf(g, r => r.reg) : null;
+    g.forEach(r => {
+      r.lowest = r.nst > 1 && low != null && r.avail && !r.shipq && r.pkg !== "Sample" && r.dpd === low;
+      r.win = r.lowest && !!r.sale && !(!r.reg.shipq && r.reg.dpd === was);
+    });
   });
 }
 
@@ -124,7 +138,7 @@ export function filterRows(rows, F, cat) {
   const picks = FILTERS.filter(f => !(f.noBooster && cat === "booster")).map(f => [f.match, F[f.id] || []]).filter(([, v]) => v.length);
   const stores = new Set(F.stores);
   let list = rows.filter(r => r.cat === cat && (!stores.size || stores.has(r.store)) &&
-    picks.every(([m, vals]) => vals.some(v => m(r, v))) && (!F.s || r.avail) && q.every(w => r.hay.includes(w)));
+    picks.every(([m, vals]) => vals.some(v => m(r, v))) && (!F.s || r.avail) && (!F.win || r.win) && q.every(w => r.hay.includes(w)));
   if (F.best) {
     const top = new Map();
     list.forEach(r => { if (r.dpd == null) return; const t = top.get(r.ck); const better = !t || (r.avail && !t.avail) || (r.avail === t.avail && r.dpd < t.dpd); if (better) top.set(r.ck, r); });
@@ -142,11 +156,11 @@ export const sortGroups = one => [
 export const SORTS = []; // kept for imports; use sortGroups
 export const ASC_FIRST = ["name","brand","store","size","wlo","pkg","ppd","dpd","ppl","dpl","price","qty"];
 export function compare(sort) {
-  const { k, dir } = sort, m = dir === "asc" ? 1 : -1;
+  const { k, dir } = sort, f = { price: "pay", ppd: "ppay" }[k] || k, m = dir === "asc" ? 1 : -1;
   return (a, b) => {
     // "+ shipping at checkout" rows leave shipping out, so they never rank among real delivered prices
     if ((k === "dpd" || k === "dpl") && a.shipq !== b.shipq) return a.shipq ? 1 : -1;
-    let x = a[k], y = b[k];
+    let x = a[f], y = b[f];
     if (k === "size") { x = SIZE_ORDER.indexOf(x); y = SIZE_ORDER.indexOf(y); }
     if (k === "pkg") { x = PKG_RANK[x]; y = PKG_RANK[y]; }
     if (k === "name") { x = a.dname; y = b.dname; }

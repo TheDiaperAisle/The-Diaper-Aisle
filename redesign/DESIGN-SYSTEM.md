@@ -89,6 +89,9 @@ so colour-blind users can tell them apart). Store lines also differ by stroke (s
   muted "+$12.00 ship", warn "+ shipping at checkout"). On cards it has a brand-blue left edge, echoing a shelf tag.
 - **Badges:** `Lowest` (good-soft, check icon), `Out of stock` / `Backorder` (bad-soft), `Stale price` (warn outline),
   pack (`Bag`, `Case`, `Sample`), variant (outline). All 13px, 600, with text, never colour alone.
+- **Sales:** "Add a sale" (ghost button by the page title) opens an inline form. Active sales sit in one bar above the toolbar, with a
+  chip that filters to listings that became the cheapest because of a sale. Prices show the sale price, the listed price struck
+  through and "15% off" in `good`.
 - **Filters:** 1280px+: a sticky left rail (288px). Below 1280px: a "Filters" button with the active count opens
   a bottom sheet; results stay visible behind it. Multi-selects are checkbox lists with counts; store choice is chips.
 - **Results:** at 1024px+ a sortable table (8 columns, header sticks to the page). Below 1024px, one card per listing with the

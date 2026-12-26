@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getJSON, loadSet, prepareRows, bigSrc, SHIP, SHIP_URL } from "./data";
+import { SALES_URL } from "./sales";
 
 // One shared load of the published data; components subscribe to it.
-const state = { status: "loading", meta: null, rows: [], groups: new Map(), thumbs: {}, big: {}, hist: null, histStatus: "idle", error: null };
+const state = { status: "loading", meta: null, rows: [], groups: new Map(), thumbs: {}, big: {}, sales: [], hist: null, histStatus: "idle", error: null };
 const subs = new Set();
 let version = 0;
 const emit = () => { version++; subs.forEach(f => f()); };
@@ -14,12 +15,13 @@ async function start() {
   try {
     state.meta = await getJSON("meta.json");
     const v = "?v=" + encodeURIComponent(state.meta.lastRun || Date.now());
-    const [cats, ship] = await Promise.all([
+    const [cats, ship, sales] = await Promise.all([
       loadSet("catalog", state.meta.catalogDocs),
       fetch(SHIP_URL + v).then(r => r.ok ? r.json() : null).catch(() => null),   // without it, delivered prices show "—"
+      fetch(SALES_URL, { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null),   // can change between daily runs
     ]);
     if (ship) Object.assign(SHIP, ship);
-    Object.assign(state, prepareRows(cats), { status: "ready" }); emit();
+    Object.assign(state, prepareRows(cats), { sales: sales?.sales || [], status: "ready" }); emit();
     const th = await loadSet("thumbs", state.meta.thumbDocs);
     const o = {}, big = {};
     th.forEach(d => Object.entries(d.t || {}).forEach(([k, v]) => { o[k] = v.d; if (v.src) big[k] = bigSrc(v.src); }));

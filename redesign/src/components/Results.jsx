@@ -1,5 +1,5 @@
 import Icon from "./Icon";
-import { Badge, StockBadges, CompareNote, ShipNote, Delta, Dash, Thumb, ShelfLabel } from "./bits";
+import { Badge, StockBadges, CompareNote, ShipNote, PackPrice, Delta, Dash, Thumb, ShelfLabel } from "./bits";
 import { unit, money, inch, ASC_FIRST } from "../lib/data";
 
 const Name = ({ r }) => (
@@ -77,8 +77,8 @@ export function ResultsTable({ list, cat, one, sort, onSort, onOpen }) {
                 <div className="text-sm text-muted">{r.pkg}</div>
               </td>
               <td className="whitespace-nowrap px-2.5 py-3 text-right">
-                <div className="num">{money(r.price)}</div>
-                <div className="num text-sm text-muted">{unit(r.ppd)}/{one}</div>
+                <div><PackPrice r={r} /></div>
+                <div className="num text-sm text-muted">{unit(r.ppay)}/{one}</div>
                 <Delta r={r} compact />
               </td>
               <td className="bg-accent-soft/60 px-2.5 py-3 text-right">
@@ -132,8 +132,8 @@ export function ResultCards({ list, one, onOpen }) {
             <ShelfLabel r={r} one={one} />
             <div className="pt-1 text-right">
               <div className="text-cap text-muted">Pack price</div>
-              <div className="num font-semibold">{money(r.price)}</div>
-              <div className="num text-cap text-muted">{unit(r.ppd)}/{one} shelf</div>
+              <div className="font-semibold"><PackPrice r={r} /></div>
+              <div className="num text-cap text-muted">{unit(r.ppay)}/{one} shelf</div>
               <Delta r={r} />
             </div>
           </div>

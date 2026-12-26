@@ -6,6 +6,8 @@ import ProductDialog from "../components/ProductDialog";
 import { ResultsTable, ResultCards, nextSort } from "../components/Results";
 import { ImageProvider } from "../components/bits";
 import { CATS, BLANK, BL, FILTERS, FEEDBACK, PROVINCES, SIZE_ORDER, sortGroups, filterOptions, filterRows, applyShip, compare } from "../lib/data";
+import { SaleForm, SaleBar } from "../components/Sales";
+import { activeSales, bestByStore } from "../lib/sales";
 import { useLocal, useMedia } from "../lib/store";
 
 const PAGE = 100;
@@ -21,7 +23,12 @@ function seed() {   // carry over filters saved by the current tracker (same sit
 export default function Tracker({ cat, data }) {
   const [st, setSt] = useLocal("dipaisle.v2", seed());
   const sizeChips = cat !== "booster";   // diapers and pull-ups: one size choice shared by both tabs, set with the chips
+  // sales: shared ones from sales.json plus the ones added in this browser (expired ones drop out by themselves)
+  const [mine, setMine] = useLocal("dipaisle.sales", { list: [] });
+  const [adding, setAdding] = useState(false);
+  const sales = useMemo(() => activeSales([...data.sales, ...(Array.isArray(mine.list) ? mine.list : []).map(s => ({ ...s, mine: true }))]), [data.sales, mine]);
   const F = { ...BLANK(), ...st.tabs[cat], ...(sizeChips ? { sz: st.size || [] } : {}) };
+  if (!sales.length) F.win = false;   // a saved "cheapest with the sale" filter ends with the sale
   const set = patch => setSt(s => {
     const { sz, ...rest } = patch;
     const next = { ...s, tabs: { ...s.tabs, [cat]: { ...BLANK(), ...s.tabs[cat], ...(sizeChips ? rest : patch) } } };
@@ -53,12 +60,14 @@ export default function Tracker({ cat, data }) {
   const q = useDeferredValue(F.q);
 
   useEffect(() => { setLimit(PAGE); }, [cat, q, JSON.stringify(F), st.prov]);   // eslint-disable-line
-  // delivered prices depend on the province
-  const shipped = useMemo(() => { applyShip(data.rows, data.groups, st.prov); return data.rows.length; }, [data.rows, data.groups, st.prov]);
+  // delivered prices depend on the province and the sales; a new object each time, so the lists below re-sort
+  const shipped = useMemo(() => { applyShip(data.rows, data.groups, st.prov, bestByStore(sales)); return {}; }, [data.rows, data.groups, st.prov, sales]);
   const catRows = useMemo(() => data.rows.filter(r => r.cat === cat), [data.rows, cat, shipped]);
   const sort = cat !== "booster" && ["dl", "dw"].includes(F.sort.k) ? { k: "dpd", dir: "asc" } : F.sort;
   const list = useMemo(() => filterRows(data.rows, { ...F, q }, cat).sort(compare(sort)),
     [data.rows, cat, shipped, q, JSON.stringify({ ...F, q: "" }), sort.k, sort.dir]);   // eslint-disable-line
+  const wins = useMemo(() => sales.length ? filterRows(data.rows, { ...F, q, win: true }, cat).length : 0,
+    [data.rows, cat, shipped, sales, q, JSON.stringify({ ...F, q: "" })]);   // eslint-disable-line
   const stores = useMemo(() => [...new Set([...catRows.map(r => r.store), ...Object.keys(data.meta?.stores || {})])].sort(), [catRows, data.meta]);
   const r = openId ? data.rows.find(x => x.id === openId) : null;
 
@@ -72,6 +81,7 @@ export default function Tracker({ cat, data }) {
   F.stores.forEach(s => chips.push([s, () => set({ stores: F.stores.filter(x => x !== s) })]));
   if (F.s) chips.push(["In stock only", () => set({ s: false })]);
   if (F.best) chips.push(["Lowest price only", () => set({ best: false })]);
+  if (F.win) chips.push(["Cheapest with the sale", () => set({ win: false })]);
   const nActive = chips.length - (F.q ? 1 : 0);
   const clearAll = () => set({ ...BLANK(), sz: F.sz, sort: F.sort });   // keeps your size
 
@@ -95,7 +105,12 @@ export default function Tracker({ cat, data }) {
             <h1 className="font-display text-[26px] leading-8 md:text-h1 font-bold tracking-tight">{CATS[cat].label}</h1>
             <p className="text-muted">{CATS[cat].sub}. Prices in CAD before tax, delivered to <strong className="font-semibold text-ink">{provName}</strong>.</p>
           </div>
+          <button type="button" className="btn-ghost" aria-expanded={adding} aria-controls="sale-form" onClick={() => setAdding(a => !a)}><Icon name="tag" size={16} /> Add a sale</button>
         </div>
+        {adding && <SaleForm id="sale-form" stores={stores} onClose={() => setAdding(false)}
+          onAdd={s => setMine(m => ({ list: [...activeSales(m.list).filter(x => x.store !== s.store), s] }))} />}
+        {data.status === "ready" && sales.length > 0 && <SaleBar sales={sales} one={one} wins={wins} winsOn={F.win} onWins={() => set({ win: !F.win })}
+          onRemove={s => setMine(m => ({ list: m.list.filter(x => !(x.store === s.store && x.pct === s.pct && x.until === s.until)) }))} />}
 
         {/* toolbar */}
         <div className="sticky top-0 z-20 -mx-4 mb-3 [@media(max-height:600px)]:static border-b border-line bg-bg/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-0">
@@ -254,6 +269,7 @@ function Method({ one, open, setOpen }) {
       <div className="mt-3 grid max-w-[80ch] gap-3 text-muted">
         <p><strong className="text-ink">Shelf/{one}</strong> = package price ÷ pieces in the package.</p>
         <p><strong className="text-ink">Delivered/{one}</strong> = (package price + the store's cheapest standard shipping for an order of just that package to your province) ÷ pieces, before tax. Bags and samples often fall under free-shipping minimums, so their delivered price can be well above the shelf price; a bigger order spreads the shipping. “+ shipping at checkout” means the store quotes shipping at checkout, so the number shown leaves it out.</p>
+        <p><strong className="text-ink">Sales</strong> take a store-wide discount or coupon off every price at that store, before shipping, until the sale's last day. Free-shipping minimums are checked against the discounted price, and only a store's biggest sale counts. Stores can exclude some items or cases that are already discounted, so check the total in the cart.</p>
         <p><strong className="text-ink">Capacity</strong> is the maker's stated absorbency in millilitres, from product pages (not lab-tested), shared across every store that sells the same product. Blank means no store publishes one. <strong className="text-ink">$/L</strong> = delivered price per piece ÷ capacity in litres: lower means more absorbency per dollar.</p>
         <p><strong className="text-ink">Lowest of 3</strong> marks the cheapest in-stock delivered price for the same product and size among the stores that sell it (samples left out). <strong className="text-ink">Only store</strong> means no other tracked store sells that product in that size, so there is nothing to compare.</p>
         <p><strong className="text-ink">Shelf</strong> is the price before shipping. <strong className="text-ink">Pack</strong> is how it is sold: a bag, a case of several bags, or a sample.</p>

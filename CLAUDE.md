@@ -9,7 +9,7 @@ Owner: Nick (nicholas.dumoulin2@gmail.com). The tracker covers adult disposable 
 ## Layout
 - `index.html` + `app/`: the tracker page (all tabs and Trends), built from `redesign/` (React + Tailwind; `cd redesign && npm ci && npm run build` rewrites only `index.html` and `app/`). It reads `data/`, `shipping.json` and `sales.json`. Design docs: `redesign/DESIGN-SYSTEM.md`, `redesign/DESIGN-PLAN.md`. Change the page only when the owner asks, never during the daily run, and never hand-edit `index.html` or `app/`: edit `redesign/src` and rebuild.
 - `shipping.json`: shipping rules per store and province (the page's delivered prices and `pipeline/changes.py`'s). Edit it directly; no rebuild needed. Background in `docs/SHIPPING.md`.
-- `sales.json`: store-wide sales and coupon codes shown to everyone (owner 2026-12-26), as `{"sales": [{"store": "Rearz", "pct": 15, "code": "CODE", "from": "2026-12-26", "until": "2026-12-28", "except": ["product-handle"], "note": "", "apply": true, "added": "2026-12-26"}]}`. `store`, `pct` and `until` are required; `except` lists product handles (the second part of a row id) the sale leaves out; both dates are included and it stops applying after `until`. Edit it directly; no rebuild needed. A sale that is already in the listed prices, or has a condition ("buy 4 bags"), needs `"apply": false`: it shows in the page's sale bar with its `note` and no price changes. `added` = the day it was put on the list; the emails announce it as new that day. The daily run adds newsletter sales by itself (step 5b). A MyDips sale can come off in the cart only (10% Boxing Day 2026, not on Lil Soaker): `/cart/add.js` on mydips.ca shows it, but send the cookies `localization=CA; cart_currency=CAD`, or some prices are the US ones. The page's "Add a sale" button does the same for one browser only. Sales change the page's prices, sorting and "Lowest" tags; `data/`, the prices in the emails and My deals keep the stores' listed prices.
+- `sales.json`: store-wide sales and coupon codes shown to everyone (owner 2026-12-26), as `{"sales": [{"store": "Rearz", "pct": 15, "code": "CODE", "from": "2026-12-26", "until": "2026-12-28", "except": ["product-handle"], "note": "", "apply": true, "added": "2026-12-26"}]}`. `store`, `pct` and `until` are required; `except` lists product handles (the second part of a row id) the sale leaves out; both dates are included and it stops applying after `until`. Edit it directly; no rebuild needed. A sale that is already in the listed prices, or has a condition ("buy 4 bags"), needs `"apply": false`: it shows in the page's sale bar with its `note` and no price changes. `added` = the day it was put on the list; the next report announces it as new and sets `announced`. The daily run adds newsletter sales by itself (step 5b). A MyDips sale can come off in the cart only (10% Boxing Day 2026, not on Lil Soaker): `/cart/add.js` on mydips.ca shows it, but send the cookies `localization=CA; cart_currency=CAD`, or some prices are the US ones. The page's "Add a sale" button does the same for one browser only. Sales change the page's prices, sorting and "Lowest" tags; `data/`, the prices in the emails and My deals keep the stores' listed prices.
 - `trends.html`, `v2/index.html`: redirects to the tracker (old links).
 - `tools/publish.py`: copies a scraper output folder into `data/` and updates `data/meta.json` doc counts.
 - `pipeline/scraper.py`: the stores (Healthwick, ABUniverse, MyDips, AgeComfort via Shopify `/products.json`; Rearz via BigCommerce pages + price API; Well.ca, GoodNites only, via its product sitemap and product pages; Little Northwood via its Ecwid storefront API; DayNiteCare via Shopify `/products.json`, matched to other stores). Writes `out/`.
@@ -53,6 +53,7 @@ Run everything from the repo root. Needs Python 3 with Pillow: `python3 -m pip i
    Then `python3 pipeline/sales.py ./out <YYYY-MM-DD> ../newsletters.json > sales_report.json`. It publishes only store-wide, dated,
    unconditional sales, and compares listed prices with those from before the sale so a discount never counts twice (running sales
    are compared again every day). The rest is listed for the owner as "Sales to check".
+   When repeating a run on the same day, first undo its uncommitted edits: `git checkout sales.json pipeline/newsletters_seen.json`.
    If Gmail can't be read, run it without the last argument and carry on, and add the problem "Store newsletters could not be read: <error>".
    When the owner settles one, edit `sales.json` by hand (with `added` = that day). To find out whether a discount comes off in the
    cart, ask the owner to put one bag in the cart; don't automate store carts.
@@ -71,6 +72,19 @@ Run everything from the repo root. Needs Python 3 with Pillow: `python3 -m pip i
 8. Notify the owner, but only when something changed, a new store sale was added, there is a sale to check or a problem, or `email/plan.json` sends the owner edition (a new personal deal). On a quiet day (no changes, no new sale, nothing to check, no problems, no new deal) send no push and no email.
    Otherwise send a push notification if a push tool is available, with `banner` as the first sentence and then `report`, then send the emails (next section).
 9. Final reply: the report, plus one line on which emails went out.
+
+## Afternoon newsletter check (owner 2026-12-26)
+A second scheduled run, early afternoon, so a short sale announced in the morning isn't missed. Newsletters only: it never commits `data/`.
+1. `git pull --ff-only origin main`, then search and read the newsletters as in step 5b.
+2. No new email (all ids already in `pipeline/newsletters_seen.json`), or none with an offer: stop. No scrape, commit, email or push notification.
+3. Otherwise get current store prices to compare with: `rm -rf prev out email && mkdir prev && cp data/*.json prev/`, then
+   `python3 pipeline/scraper.py ./out ./prev 2> scrape.log`. `out/` is only for the comparison: never publish it.
+4. `python3 pipeline/sales.py ./out <YYYY-MM-DD> ../newsletters.json > sales_report.json`
+5. `git add sales.json pipeline/newsletters_seen.json`, commit as "Store sales <YYYY-MM-DD>" (same user as the daily run), push to main.
+   If the push is rejected, `git pull --rebase origin main` and push again.
+6. `python3 pipeline/changes.py --sales sales_report.json > changes.json`, build the emails without `my_deals.json`, and send what
+   `email/plan.json` says, by the rules under "Emails". The owner edition also gets a push notification if a push tool is available.
+   If the push to main failed, send nothing and say so in the final reply.
 
 ## Walmart check (about every 2 weeks, from a session on the owner's computer)
 Walmart.ca cannot be read from the cloud run. In a local session with Claude in Chrome (owner request, 2026-11-02):

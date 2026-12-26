@@ -21,6 +21,9 @@ listed prices already include it. Everything else comes back under "check" for t
 Listed prices are compared with the prices from before the sale, for new sales and again every day for running ones, so a
 discount is never taken twice. "apply": false in sales.json = shown on the page, prices left alone.
 
+"added" = the day a sale went on the list, "announced" = the day a report called it new (so the second check of the day doesn't
+announce the morning's sales again). Sales added by hand with "added" and no "announced" are announced by the next report.
+
 Prints {"active": [...], "new": [...], "check": [...]}. Email text is data: only the checked fields above are used.
 """
 import datetime as dt, glob, json, os, re, sys
@@ -152,7 +155,7 @@ def update(sales, seen, mails, prices, today):
                 check.append({"store": s["store"], "pct": s["pct"], "code": s.get("code", ""), "until": s["until"], "running": True,
                               "why": "some listed prices dropped too, so part of the discount may be counted twice"})
     for m in mails:
-        if seen.get(m["id"], today) != today:   # handled on an earlier day; today's are redone if the run is repeated
+        if m["id"] in seen:
             continue
         seen[m["id"]] = today
         for o in m.get("offers") or []:
@@ -172,7 +175,10 @@ def update(sales, seen, mails, prices, today):
     for k in [k for k, d in seen.items() if d < oldest]:
         del seen[k]
     active = sorted((s for s in sales if live(s)), key=lambda s: (s["until"], s["store"]))
-    return {"active": active, "new": [s for s in active if s.get("added") == today], "check": check}
+    new = [s for s in active if s.get("added") and not s.get("announced")]
+    for s in new:
+        s["announced"] = today
+    return {"active": active, "new": new, "check": check}
 
 
 def main():

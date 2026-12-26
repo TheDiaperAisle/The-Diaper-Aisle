@@ -245,6 +245,8 @@ def render(d, date, logo_src="cid:att0", deals=None):
     headline = re.sub(r", ([^,]*)$", r" and \1", headline) if headline.count(",") else headline
     quiet = not (changes or back or oos or new or gone or issues or d.get("new_sales") or d.get("sales_to_check"))
 
+    heading = "Store sales" if not (quiet or changes or back or oos or new or gone or issues) else "Daily price update"
+
     # ---- summary badges ----
     up = sum(1 for c in changes if c["new"] > c["old"])
     badges = []
@@ -338,7 +340,7 @@ def render(d, date, logo_src="cid:att0", deals=None):
     <div style="font-size:13px;line-height:16px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:{CYAN};padding-top:32px;">
       {e(date)}</div>
     <div style="font-size:28px;line-height:32px;font-weight:700;color:{WHITE};padding-top:4px;text-transform:uppercase;">
-      Daily price update</div>
+      {heading}</div>
   </td></tr>
   <!-- blue shelf edge -->
   <tr><td style="background-color:{BLUE};height:10px;line-height:10px;font-size:0;border-top:3px solid {INK};border-bottom:3px solid {INK};">&nbsp;</td></tr>

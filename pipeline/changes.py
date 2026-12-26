@@ -3,6 +3,7 @@
 
 Usage:  python3 changes.py PREV_DIR OUT_DIR [SCRAPE_LOG] [SALES_REPORT]
   SCRAPE_LOG = the scraper's stderr (python3 scraper.py ./out ./prev 2> scrape.log)
+        python3 changes.py --sales SALES_REPORT        (the afternoon newsletter check: store sales only)
   SALES_REPORT = pipeline/sales.py's output: store sales running today, and the ones the owner has to check
 Prints JSON with:
   price_changes, back_in_stock, out_of_stock, new_listings, removed_listings  (lists)
@@ -128,12 +129,13 @@ def check_line(s):
 
 
 def main():
-    prev_dir, out_dir = sys.argv[1], sys.argv[2]
-    log = open(sys.argv[3], errors="replace").read() if len(sys.argv) > 3 and os.path.exists(sys.argv[3]) else None
-    sales = json.load(open(sys.argv[4], encoding="utf-8")) if len(sys.argv) > 4 and os.path.exists(sys.argv[4]) else {}
+    sales_only = sys.argv[1] == "--sales"
+    prev_dir, out_dir, log_path, sales_path = ([None] * 3 + sys.argv[2:3] if sales_only else sys.argv[1:5] + [None] * 4)[:4]
+    log = open(log_path, errors="replace").read() if log_path and os.path.exists(log_path) else None
+    sales = json.load(open(sales_path, encoding="utf-8")) if sales_path and os.path.exists(sales_path) else {}
     active_sales, new_sales, sales_to_check = sales.get("active", []), sales.get("new", []), sales.get("check", [])
-    prev, out = load_rows(prev_dir), load_rows(out_dir)
-    pmeta, ometa = load_meta(prev_dir), load_meta(out_dir)
+    prev, out = ({}, {}) if sales_only else (load_rows(prev_dir), load_rows(out_dir))
+    pmeta, ometa = ({}, {}) if sales_only else (load_meta(prev_dir), load_meta(out_dir))
     stale_stores = {r["store"] for r in out.values() if r.get("stale")}
 
     # a row whose pack quantity was corrected gets a new id (Store|handle|size|pkg|qty|variant): when exactly one
@@ -224,7 +226,7 @@ def main():
     for s, st in stores.items():
         if not st.get("ok"):
             issues.append(f"{s} FAILED: {st.get('error')} (yesterday's {st.get('carried', 0)} rows carried forward as stale)")
-    if not ometa:
+    if not ometa and not sales_only:
         issues.append("no meta.json in today's output: the scraper may not have finished")
     for s, st in stores.items():
         old = ((pmeta.get("stores") or {}).get(s) or {}).get("rows")

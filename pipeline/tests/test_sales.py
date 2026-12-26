@@ -52,6 +52,22 @@ class Sales(unittest.TestCase):
         self.assertEqual((len(have), have[0]["until"], rep["new"]), (1, "2026-12-30", []))
         self.assertEqual(run(msg(), seen={"m1": "2026-12-25"})[1], [])
 
+    def test_second_check_of_the_day_announces_only_what_is_new(self):
+        _, have, seen = run(msg())
+        rep, have, _ = run({**msg(pct=20, code="BX20"), "id": "m2"}, have=have, seen=seen)
+        self.assertEqual(([s["pct"] for s in rep["new"]], len(rep["active"])), ([20], 2))
+
+    def test_sales_only_report(self):
+        import json, subprocess, tempfile
+        rep, _, _ = run(msg())
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+            json.dump(rep, f)
+            f.flush()
+            d = json.loads(subprocess.run([sys.executable, mail.__file__.replace("email_html", "changes"), "--sales", f.name],
+                                          capture_output=True, check=True, text=True).stdout)
+        self.assertEqual((d["issues"], d["price_changes"], d["banner"]), ([], [], "Dip Aisle: 1 new store sale (AgeComfort 15%)."))
+        self.assertIn("Store sales</div>", mail.render(d, T))
+
     def test_running_sale_stops_applying_once_prices_drop(self):
         old = {"store": "AgeComfort", "pct": 15, "code": "BX15", "from": "2026-12-25", "until": "2026-12-27"}
         self.assertIs(run(None, now=85, have=[old])[1][0]["apply"], False)

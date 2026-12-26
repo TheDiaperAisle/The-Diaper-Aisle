@@ -59,7 +59,18 @@ export function Delta({ r, compact }) {
   const up = r.price > r.prev;
   return (
     <span className={"inline-flex items-center gap-0.5 whitespace-nowrap text-cap font-medium " + (up ? "text-bad" : "text-good")} title={`Was ${money(r.prev)} at the last check`}>
-      <Icon name={up ? "up" : "down"} size={13} /><span className="sr-only">{up ? "Price up" : "Price down"}, </span>{compact ? "was " : (up ? "up from " : "down from ")}{money(r.prev)}
+      <Icon name={up ? "up" : "down"} size={13} /><span className="sr-only">{up ? "Price up" : "Price down"}, </span>{r.sale ? "list was " : compact ? "was " : (up ? "up from " : "down from ")}{money(r.prev)}
+    </span>
+  );
+}
+
+// pack price: with a sale, what you pay, then the store's listed price struck through and the discount
+export function PackPrice({ r, inline }) {
+  if (!r.sale) return <span className="num">{money(r.price)}</span>;
+  return (
+    <span className="num">
+      <span className="sr-only">Sale price </span>{money(r.pay)}
+      <span className={"text-cap font-normal " + (inline ? "ml-1.5" : "block")}><span className="sr-only">, listed at </span><s className="text-muted">{money(r.price)}</s> <span className="font-semibold text-good">{r.sale.pct}% off</span></span>
     </span>
   );
 }

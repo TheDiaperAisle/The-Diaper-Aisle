@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
-import { Badge, LowestBadge, CompareNote, ShipNote, Thumb, ShelfLabel } from "./bits";
+import { Badge, LowestBadge, CompareNote, ShipNote, PackPrice, Thumb, ShelfLabel } from "./bits";
 import { CATS, SHIP, SIZE_ORDER, FEEDBACK, PROVINCES, unit, money, inch, day } from "../lib/data";
 import { loadHistory, useWidth } from "../lib/store";
 
@@ -120,9 +120,10 @@ export default function ProductDialog({ r, data, prov, onOpen, onClose }) {
           <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
             <ShelfLabel r={r} one={one} size="lg" label={`Delivered to ${provName}, per ${one}`} />
             <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 pt-1 text-base">
-              <dt className="text-muted">Pack price</dt><dd className="num text-right font-semibold">{money(r.price)}</dd>
+              <dt className="text-muted">Pack price</dt><dd className="text-right font-semibold"><PackPrice r={r} /></dd>
+              {r.sale?.code && <><dt className="text-muted">Coupon code</dt><dd translate="no" className="select-all break-all text-right font-semibold">{r.sale.code}</dd></>}
               <dt className="text-muted">Package</dt><dd className="text-right">{r.pkg}{r.qty ? ` of ${r.qty}` : ""}</dd>
-              <dt className="text-muted">Shelf, per {one}</dt><dd className="num text-right">{unit(r.ppd)}</dd>
+              <dt className="text-muted">Shelf, per {one}</dt><dd className="num text-right">{unit(r.ppay)}</dd>
             </dl>
             <a className="btn-primary basis-full sm:basis-auto sm:self-center" href={r.url} target="_blank" rel="noopener">Buy at {r.store} <Icon name="ext" size={16} /><span className="sr-only"> (opens in a new tab)</span></a>
           </div>
@@ -158,7 +159,7 @@ export default function ProductDialog({ r, data, prov, onOpen, onClose }) {
                 <li key={p.id} className={"flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 " + (me ? "bg-accent-soft/60" : "")}>
                   <button type="button" disabled={me} onClick={() => onOpen(p.id)} className="min-w-[150px] flex-1 text-left disabled:cursor-default">
                     <span className="font-semibold">{p.store}</span>{me && <span className="ml-2 text-cap text-muted">(this listing)</span>}
-                    <span className="block text-sm text-muted">{p.pkg}{p.qty ? ` of ${p.qty}` : ""}{p.variant ? `, ${p.variant.toLowerCase()}` : ""}, {money(p.price)}</span>
+                    <span className="block text-sm text-muted">{p.pkg}{p.qty ? ` of ${p.qty}` : ""}{p.variant ? `, ${p.variant.toLowerCase()}` : ""}, <PackPrice r={p} inline /></span>
                   </button>
                   <div className="text-right">
                     <div className="num font-bold">{p.dpd != null ? unit(p.dpd) : "—"}<span className="font-normal text-cap text-muted">/{one}</span></div>
@@ -174,7 +175,7 @@ export default function ProductDialog({ r, data, prov, onOpen, onClose }) {
 
           <section aria-labelledby="pd-hist">
             <h3 id="pd-hist" className="font-semibold">Price history</h3>
-            <p className="mb-2 text-sm text-muted">Pack price of this listing</p>
+            <p className="mb-2 text-sm text-muted">Pack price of this listing{r.sale ? ", before the sale" : ""}</p>
             {data.histStatus === "error" ? <p className="text-sm text-muted">Price history isn't available right now.</p>
               : !data.hist ? <p className="text-sm text-muted">Loading history…</p>
               : <History key={r.id} h={data.hist[r.id] || []} />}

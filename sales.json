@@ -1,3 +1,5 @@
 {
- "sales": []
+ "sales": [
+  {"store": "AgeComfort", "pct": 15, "code": "BX15", "from": "2026-12-26", "until": "2026-12-27"}
+ ]
 }

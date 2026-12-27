@@ -2,6 +2,6 @@
  "sales": [
   {"store": "AgeComfort", "pct": 15, "code": "BX15", "from": "2026-12-26", "until": "2026-12-27"},
   {"store": "MyDips", "pct": 10, "from": "2026-12-25", "until": "2026-12-26", "except": ["lil-soaker"], "note": "Comes off in the cart, no code needed. Not on Lil Soaker."},
-  {"store": "Rearz", "pct": 10, "until": "2026-12-27", "apply": false, "note": "Rearz-brand cases only, no code needed: 15% off 2 cases, 20% off 3 or more, 25% off 5 or more. Not on mixed cases", "added": "2026-12-27", "announced": "2026-12-27"}
+  {"store": "Rearz", "pct": 10, "until": "2026-12-27", "tiers": [[1, 10], [2, 15], [3, 20], [5, 25]], "brands": ["Rearz"], "pkg": "Case", "note": "Rearz-brand cases only, no code needed: 15% off 2 cases, 20% off 3 or more, 25% off 5 or more. Not on mixed cases", "added": "2026-12-27", "announced": "2026-12-27"}
  ]
 }

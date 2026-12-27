@@ -1,3 +1,5 @@
+import { saleFor } from "./sales";
+
 // Data and business rules ported from the v1 tracker (index.html / trends.html). Same files, same maths.
 // Shipping rules per store and province: shipping.json at the site root (also read by pipeline/changes.py for the
 // emails). Loaded at run time, so a shipping change needs no rebuild. Filled in by lib/store.js before prices are shown.
@@ -102,10 +104,10 @@ export function prepareRows(docs) {
   return { rows: all, groups };
 }
 
-// what an order of just this pack costs per piece; free-shipping minimums are checked on the price after the sale
-function deliver(r, price, prov) {
-  const f = shipFee(r.store, price, prov);
-  return { ship: f, shipq: f === null, dpd: f === undefined ? null : Math.round((price + (f || 0)) / r.qty * 1000) / 1000 };
+// what an order of n of this pack costs per piece; free-shipping minimums are checked on the order total after the sale
+function deliver(r, price, prov, n) {
+  const f = shipFee(r.store, price * n, prov);
+  return { ship: f, shipq: f === null, dpd: f === undefined ? null : Math.round((price * n + (f || 0)) / (r.qty * n) * 1000) / 1000 };
 }
 const lowestOf = (g, get) => {
   const live = g.filter(r => r.avail && r.qty && r.pkg !== "Sample").map(get).filter(x => x.dpd != null && !x.shipq);
@@ -113,16 +115,18 @@ const lowestOf = (g, get) => {
 };
 // sale price (pay, ppay = per piece) and delivered price for the chosen province, then "Lowest" per product + size
 // (in stock, known shipping, no samples). win = the lowest only because of a sale. price and ppd stay the store's own.
-export function applyShip(rows, groups, prov, sales = new Map()) {
+// n = how many of the same pack the shopper buys, for the package types in kinds: sets the sale tier and spreads the shipping. Every
+// other listing is priced as one pack.
+export function applyShip(rows, groups, prov, sales = new Map(), n = 1, kinds = []) {
   rows.forEach(r => {
     r.ship = undefined; r.dpd = null; r.shipq = false; r.dpl = null; r.lowest = false; r.win = false; r.reg = null;
-    const sale = sales.get(r.store);
-    r.sale = sale && r.price != null && !(sale.except || []).includes(r.id.split("|")[1]) ? sale : null;   // except = product handles
+    r.n = kinds.includes(r.pkg) ? n : 1;
+    r.sale = r.price != null ? saleFor(sales.get(r.store), r, r.n) : null;
     r.pay = r.sale ? Math.round(r.price * (100 - r.sale.pct)) / 100 : r.price;
     r.ppay = r.sale && r.qty ? Math.round(r.pay / r.qty * 1000) / 1000 : r.ppd;
     if (!r.qty) return;
-    Object.assign(r, deliver(r, r.pay, prov));
-    r.reg = r.sale ? deliver(r, r.price, prov) : { shipq: r.shipq, dpd: r.dpd };   // without the sale
+    Object.assign(r, deliver(r, r.pay, prov, r.n));
+    r.reg = r.sale ? deliver(r, r.price, prov, r.n) : { shipq: r.shipq, dpd: r.dpd };   // without the sale
     if (r.dpd != null && r.cap) r.dpl = Math.round(r.dpd / (r.cap / 1000) * 1000) / 1000;
   });
   groups.forEach(g => {

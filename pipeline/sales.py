@@ -147,7 +147,8 @@ def update(sales, seen, mails, prices, today):
     live = lambda s: s["until"] >= today
     # running sales first: a store may lower its listed prices after the email went out
     for s in sales:
-        if live(s) and s.get("from") and s["from"] <= today and s.get("apply") is not False:
+        if live(s) and s.get("from") and s["from"] <= today and s.get("apply") is not False \
+                and not (s.get("tiers") or s.get("brands") or s.get("pkg")):   # limited sales are added by hand, already checked
             listed = in_listed_prices(prices.get(s["store"], []), s["pct"], s["from"], s.get("except", ()))
             if listed:
                 s.update(apply=False, note=IN_PRICES)

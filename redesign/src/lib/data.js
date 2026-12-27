@@ -47,7 +47,7 @@ export function filterOptions(id, cat, rows) {
   return [];
 }
 
-export const BLANK = () => ({ q: "", b: [], sz: [], p: [], a: [], vr: [], w: [], s: false, best: false, win: false, stores: [], sort: { k: "dpd", dir: "asc" } });
+export const BLANK = () => ({ q: "", b: [], sz: [], p: [], a: [], vr: [], w: [], s: false, best: false, sale: false, win: false, stores: [], sort: { k: "dpd", dir: "asc" } });
 
 // formatting
 const CAD2 = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", currencyDisplay: "narrowSymbol", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -143,7 +143,7 @@ export function filterRows(rows, F, cat) {
   const picks = FILTERS.filter(f => !(f.noBooster && cat === "booster")).map(f => [f.match, F[f.id] || []]).filter(([, v]) => v.length);
   const stores = new Set(F.stores);
   let list = rows.filter(r => r.cat === cat && (!stores.size || stores.has(r.store)) &&
-    picks.every(([m, vals]) => vals.some(v => m(r, v))) && (!F.s || r.avail) && (!F.win || r.win) && q.every(w => r.hay.includes(w)));
+    picks.every(([m, vals]) => vals.some(v => m(r, v))) && (!F.s || r.avail) && (!F.sale || r.sale) && (!F.win || r.win) && q.every(w => r.hay.includes(w)));
   if (F.best) {
     const top = new Map();
     list.forEach(r => { if (r.dpd == null) return; const t = top.get(r.ck); const better = !t || (r.avail && !t.avail) || (r.avail === t.avail && r.dpd < t.dpd); if (better) top.set(r.ck, r); });

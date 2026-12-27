@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "./Icon";
 import { day } from "../lib/data";
-import { today, validSale } from "../lib/sales";
+import { today, validSale, pctLabel, packWord } from "../lib/sales";
 
 const Field = ({ label, hint, children }) => (
   <label className="grid content-start gap-1.5">
@@ -44,6 +44,30 @@ export function SaleForm({ id, stores, onAdd, onClose }) {
   );
 }
 
+export const MAX_PACKS = 50;
+// how many of the same bag or case the shopper buys. Shown only while a sale depends on it (countedPacks).
+export function PackCount({ n, kinds, onChange }) {
+  const [text, setText] = useState(String(n));
+  useEffect(() => setText(String(n)), [n]);
+  const type = e => { setText(e.target.value); const v = Number(e.target.value); if (Number.isInteger(v) && v >= 1 && v <= MAX_PACKS) onChange(v); };
+  const one = packWord(kinds, 1), many = packWord(kinds, 2);
+  const step = "grid h-11 w-11 place-items-center text-lg font-semibold hover:bg-sunken disabled:cursor-not-allowed disabled:text-muted disabled:opacity-50";
+  return (
+    <div className="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+      <label htmlFor="packs" className="font-semibold">How many {many} are you buying?</label>
+      <div className="flex overflow-hidden rounded-lg border border-line-strong bg-card focus-within:border-accent">
+        <button type="button" className={step} disabled={n <= 1} onClick={() => onChange(n - 1)} aria-label={`One ${one} fewer`}>−</button>
+        <input id="packs" type="number" inputMode="numeric" min="1" max={MAX_PACKS} step="1" value={text} onChange={type} onBlur={() => setText(String(n))} aria-describedby="packs-h"
+          className="num w-14 border-x border-line-strong bg-card text-center text-base font-semibold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+        <button type="button" className={step} disabled={n >= MAX_PACKS} onClick={() => onChange(n + 1)} aria-label={`One ${one} more`}>+</button>
+      </div>
+      <p id="packs-h" className="min-w-0 flex-1 basis-72 text-sm text-muted">{n > 1
+        ? `Every store's ${one} prices are for ${n} of the same ${one} in one order, with the sale's quantity discount and shipping shared between them. ${kinds.length === 1 ? "Anything else is" : "Samples are"} priced as one pack.`
+        : `A sale takes more off when you buy more ${many}. Raise this to compare stores at that quantity.`}</p>
+    </div>
+  );
+}
+
 // the sales in effect, and how many listings became the cheapest because of them
 export function SaleBar({ sales, applied, wins, winsOn, onWins, onRemove, one }) {
   return (
@@ -52,7 +76,7 @@ export function SaleBar({ sales, applied, wins, winsOn, onWins, onRemove, one })
         {sales.map((s, i) => (
           <li key={i} className="flex min-h-[44px] items-center gap-x-2">
             <Icon name="tag" className="text-good" />
-            <span><strong className="num font-semibold">{s.pct}% off at {s.store}</strong>
+            <span><strong className="num font-semibold">{pctLabel(s)} off at {s.store}</strong>
               {s.code && <> with code <strong translate="no" className="select-all break-all font-semibold">{s.code}</strong></>}
               <span className="num text-muted">, to {day(s.until)}</span>
               {s.note && <span className="text-muted">. {s.note}</span>}</span>

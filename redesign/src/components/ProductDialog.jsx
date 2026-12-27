@@ -121,6 +121,7 @@ export default function ProductDialog({ r, data, prov, onOpen, onClose }) {
             <ShelfLabel r={r} one={one} size="lg" label={`Delivered to ${provName}, per ${one}`} />
             <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 pt-1 text-base">
               <dt className="text-muted">Pack price</dt><dd className="text-right font-semibold"><PackPrice r={r} /></dd>
+              {r.n > 1 && r.pay != null && <><dt className="text-muted">{r.n} {r.pkg.toLowerCase()}s, before shipping</dt><dd className="num text-right font-semibold">{money(r.pay * r.n)}</dd></>}
               {r.sale?.code && <><dt className="text-muted">Coupon code</dt><dd translate="no" className="select-all break-all text-right font-semibold">{r.sale.code}</dd></>}
               <dt className="text-muted">Package</dt><dd className="text-right">{r.pkg}{r.qty ? ` of ${r.qty}` : ""}</dd>
               <dt className="text-muted">Shelf, per {one}</dt><dd className="num text-right">{unit(r.ppay)}</dd>
@@ -153,7 +154,7 @@ export default function ProductDialog({ r, data, prov, onOpen, onClose }) {
 
           <section aria-labelledby="pd-cmp">
             <h3 id="pd-cmp" className="font-semibold">{r.size} at {nStores} {nStores === 1 ? "store" : "stores"} </h3>
-            <p className="mb-2 text-sm text-muted">Every pack and variant, cheapest delivered first</p>
+            <p className="mb-2 text-sm text-muted">Every pack and variant, cheapest delivered first{r.n > 1 ? `. ${r.pkg}s priced for ${r.n}` : ""}</p>
             <ul className="divide-y divide-line rounded-xl border border-line">
               {peers.map(p => { const me = p.id === r.id; return (
                 <li key={p.id} className={"flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 " + (me ? "bg-accent-soft/60" : "")}>

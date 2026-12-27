@@ -6,8 +6,8 @@ import ProductDialog from "../components/ProductDialog";
 import { ResultsTable, ResultCards, nextSort } from "../components/Results";
 import { ImageProvider } from "../components/bits";
 import { CATS, BLANK, BL, FILTERS, FEEDBACK, PROVINCES, SIZE_ORDER, sortGroups, filterOptions, filterRows, applyShip, compare } from "../lib/data";
-import { SaleForm, SaleBar } from "../components/Sales";
-import { activeSales, bestByStore } from "../lib/sales";
+import { SaleForm, SaleBar, PackCount } from "../components/Sales";
+import { activeSales, salesByStore, countedPacks } from "../lib/sales";
 import { useLocal, useMedia } from "../lib/store";
 
 const PAGE = 100;
@@ -27,7 +27,7 @@ export default function Tracker({ cat, data }) {
   const [mine, setMine] = useLocal("dipaisle.sales", { list: [] });
   const [adding, setAdding] = useState(false);
   const sales = useMemo(() => activeSales([...data.sales, ...(Array.isArray(mine.list) ? mine.list : []).map(s => ({ ...s, mine: true }))]), [data.sales, mine]);
-  const best = useMemo(() => bestByStore(sales), [sales]);   // the sales that change prices
+  const best = useMemo(() => salesByStore(sales), [sales]);   // the sales that change prices
   const F = { ...BLANK(), ...st.tabs[cat], ...(sizeChips ? { sz: st.size || [] } : {}) };
   if (!best.size) F.win = false;   // a saved "cheapest with the sale" filter ends with the sale
   const set = patch => setSt(s => {
@@ -37,6 +37,10 @@ export default function Tracker({ cat, data }) {
     return next;
   });
   const setProv = prov => setSt(s => ({ ...s, prov }));
+  // packs bought: asked only while a "buy more" sale covers something on this tab; not saved, so it never lingers after the sale
+  const [packs, setPacks] = useState(1);
+  const kinds = useMemo(() => countedPacks(sales, data.rows.filter(r => r.cat === cat)), [sales, data.rows, cat]);
+  const n = kinds ? packs : 1;
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenIdRaw] = useState(null);
   // the product pop-up is a history entry, so the phone Back gesture closes it instead of leaving the site
@@ -60,9 +64,9 @@ export default function Tracker({ cat, data }) {
   const one = CATS[cat].one;
   const q = useDeferredValue(F.q);
 
-  useEffect(() => { setLimit(PAGE); }, [cat, q, JSON.stringify(F), st.prov]);   // eslint-disable-line
-  // delivered prices depend on the province and the sales; a new object each time, so the lists below re-sort
-  const shipped = useMemo(() => { applyShip(data.rows, data.groups, st.prov, best); return {}; }, [data.rows, data.groups, st.prov, best]);
+  useEffect(() => { setLimit(PAGE); }, [cat, q, JSON.stringify(F), st.prov, n]);   // eslint-disable-line
+  // delivered prices depend on the province, the sales and the number of packs; a new object each time, so the lists below re-sort
+  const shipped = useMemo(() => { applyShip(data.rows, data.groups, st.prov, best, n, kinds || []); return {}; }, [data.rows, data.groups, st.prov, best, n, kinds]);
   const catRows = useMemo(() => data.rows.filter(r => r.cat === cat), [data.rows, cat, shipped]);
   const sort = cat !== "booster" && ["dl", "dw"].includes(F.sort.k) ? { k: "dpd", dir: "asc" } : F.sort;
   const list = useMemo(() => filterRows(data.rows, { ...F, q }, cat).sort(compare(sort)),
@@ -112,6 +116,8 @@ export default function Tracker({ cat, data }) {
           onAdd={s => setMine(m => ({ list: [...activeSales(m.list).filter(x => x.store !== s.store), s] }))} />}
         {data.status === "ready" && sales.length > 0 && <SaleBar sales={sales} applied={best.size > 0} one={one} wins={wins} winsOn={F.win} onWins={() => set({ win: !F.win })}
           onRemove={s => setMine(m => ({ list: m.list.filter(x => !(x.store === s.store && x.pct === s.pct && x.until === s.until)) }))} />}
+
+        {data.status === "ready" && kinds && <PackCount n={n} kinds={kinds} onChange={setPacks} />}
 
         {/* toolbar */}
         <div className="sticky top-0 z-20 -mx-4 mb-3 [@media(max-height:600px)]:static border-b border-line bg-bg/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-0">
@@ -270,7 +276,7 @@ function Method({ one, open, setOpen }) {
       <div className="mt-3 grid max-w-[80ch] gap-3 text-muted">
         <p><strong className="text-ink">Shelf/{one}</strong> = package price ÷ pieces in the package.</p>
         <p><strong className="text-ink">Delivered/{one}</strong> = (package price + the store's cheapest standard shipping for an order of just that package to your province) ÷ pieces, before tax. Bags and samples often fall under free-shipping minimums, so their delivered price can be well above the shelf price; a bigger order spreads the shipping. “+ shipping at checkout” means the store quotes shipping at checkout, so the number shown leaves it out.</p>
-        <p><strong className="text-ink">Sales</strong> take a store-wide discount or coupon off every price at that store, before shipping, until the sale's last day. Free-shipping minimums are checked against the discounted price, and only a store's biggest sale counts. Stores can exclude some items or cases that are already discounted, so check the total in the cart.</p>
+        <p><strong className="text-ink">Sales</strong> take a store-wide discount or coupon off the prices at that store, before shipping, until the sale's last day. Free-shipping minimums are checked against the discounted price, and only the biggest sale that covers an item counts. Some sales cover only certain brands or cases, or give more off when you buy more: while one is on, the page asks how many you're buying and prices that many of the same pack as one order, sharing the shipping between them. Mixed cases aren't counted. Stores can exclude some items or cases that are already discounted, so check the total in the cart.</p>
         <p><strong className="text-ink">Capacity</strong> is the maker's stated absorbency in millilitres, from product pages (not lab-tested), shared across every store that sells the same product. Blank means no store publishes one. <strong className="text-ink">$/L</strong> = delivered price per piece ÷ capacity in litres: lower means more absorbency per dollar.</p>
         <p><strong className="text-ink">Lowest of 3</strong> marks the cheapest in-stock delivered price for the same product and size among the stores that sell it (samples left out). <strong className="text-ink">Only store</strong> means no other tracked store sells that product in that size, so there is nothing to compare.</p>
         <p><strong className="text-ink">Shelf</strong> is the price before shipping. <strong className="text-ink">Pack</strong> is how it is sold: a bag, a case of several bags, or a sample.</p>

@@ -51,7 +51,7 @@ export function ShipNote({ r, className = "" }) {
   if (!r.qty || r.dpd == null) return null;
   if (r.shipq) return <span className={"text-cap text-warn font-medium " + className} title={SHIP.stores[r.store]?.summary || "Shipping is set at checkout"}>+ shipping at checkout</span>;
   if (r.ship === 0) return <span className={"text-cap text-good font-semibold " + className}>Free shipping</span>;
-  return <span className={"text-cap text-muted " + className}>incl. {money(r.ship)} ship</span>;
+  return <span className={"text-cap text-muted " + className}>incl. {money(r.ship)} ship{r.n > 1 ? ` for ${r.n}` : ""}</span>;
 }
 
 export function Delta({ r, compact }) {
@@ -74,6 +74,9 @@ export function PackPrice({ r, inline }) {
     </span>
   );
 }
+
+// with several of one pack: what they cost together, before shipping
+export const OrderTotal = ({ r }) => r.n > 1 && r.pay != null ? <div className="num text-sm font-medium">{r.n} {r.pkg.toLowerCase()}s: {money(r.pay * r.n)}</div> : null;
 
 export const Dash = ({ title }) => <span className="text-muted" title={title}>—</span>;
 export const perOne = (v, one) => v == null ? "—" : `${unit(v)}/${one}`;

@@ -1,5 +1,5 @@
 import Icon from "./Icon";
-import { Badge, StockBadges, CompareNote, ShipNote, PackPrice, Delta, Dash, Thumb, ShelfLabel } from "./bits";
+import { Badge, StockBadges, CompareNote, ShipNote, PackPrice, OrderTotal, Delta, Dash, Thumb, ShelfLabel } from "./bits";
 import { unit, money, inch, ASC_FIRST } from "../lib/data";
 
 const Name = ({ r }) => (
@@ -47,7 +47,7 @@ export function ResultsTable({ list, cat, one, sort, onSort, onOpen }) {
             {booster ? <Th k="dl" {...p} title="Length × width, in inches">L × W</Th> : <Th k="size" {...p}>Size</Th>}
             <Th k="qty" {...p} num>Pack</Th>
             <Th k="price" {...p} num title="Package price; shelf price per piece under it">Price</Th>
-            <Th k="dpd" {...p} num className="!bg-accent-soft" title="Price plus shipping for just this pack to your province, divided by pieces"><span className="text-right leading-tight">Delivered<span className="block font-normal">per {one}</span></span></Th>
+            <Th k="dpd" {...p} num className="!bg-accent-soft" title="Price plus shipping to your province, divided by pieces. During a buy-more sale it uses the number you're buying"><span className="text-right leading-tight">Delivered<span className="block font-normal">per {one}</span></span></Th>
             <Th k="cap" {...p} num title="Maker's stated capacity; $/L uses the delivered price">Capacity</Th>
             <th scope="col" className="sticky top-0 z-10 bg-sunken pr-4"><span className="sr-only">Store link</span></th>
           </tr>
@@ -78,6 +78,7 @@ export function ResultsTable({ list, cat, one, sort, onSort, onOpen }) {
               </td>
               <td className="whitespace-nowrap px-2.5 py-3 text-right">
                 <div><PackPrice r={r} /></div>
+                <OrderTotal r={r} />
                 <div className="num text-sm text-muted">{unit(r.ppay)}/{one}</div>
                 <Delta r={r} compact />
               </td>
@@ -133,6 +134,7 @@ export function ResultCards({ list, one, onOpen }) {
             <div className="pt-1 text-right">
               <div className="text-cap text-muted">Pack price</div>
               <div className="font-semibold"><PackPrice r={r} /></div>
+              <OrderTotal r={r} />
               <div className="num text-cap text-muted">{unit(r.ppay)}/{one} shelf</div>
               <Delta r={r} />
             </div>

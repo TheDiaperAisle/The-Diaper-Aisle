@@ -29,7 +29,7 @@ export default function Tracker({ cat, data }) {
   const sales = useMemo(() => activeSales([...data.sales, ...(Array.isArray(mine.list) ? mine.list : []).map(s => ({ ...s, mine: true }))]), [data.sales, mine]);
   const best = useMemo(() => salesByStore(sales), [sales]);   // the sales that change prices
   const F = { ...BLANK(), ...st.tabs[cat], ...(sizeChips ? { sz: st.size || [] } : {}) };
-  if (!best.size) F.win = false;   // a saved "cheapest with the sale" filter ends with the sale
+  if (!best.size) F.sale = F.win = false;   // saved sale filters end with the sale
   const set = patch => setSt(s => {
     const { sz, ...rest } = patch;
     const next = { ...s, tabs: { ...s.tabs, [cat]: { ...BLANK(), ...s.tabs[cat], ...(sizeChips ? rest : patch) } } };
@@ -71,7 +71,8 @@ export default function Tracker({ cat, data }) {
   const sort = cat !== "booster" && ["dl", "dw"].includes(F.sort.k) ? { k: "dpd", dir: "asc" } : F.sort;
   const list = useMemo(() => filterRows(data.rows, { ...F, q }, cat).sort(compare(sort)),
     [data.rows, cat, shipped, q, JSON.stringify({ ...F, q: "" }), sort.k, sort.dir]);   // eslint-disable-line
-  const wins = useMemo(() => best.size ? filterRows(data.rows, { ...F, q, win: true }, cat).length : 0,
+  // what each sale filter would show with the other filters as they are; only one of the two is on at a time
+  const [discounted, wins] = useMemo(() => [{ sale: true, win: false }, { sale: false, win: true }].map(x => best.size ? filterRows(data.rows, { ...F, q, ...x }, cat).length : 0),
     [data.rows, cat, shipped, best, q, JSON.stringify({ ...F, q: "" })]);   // eslint-disable-line
   const stores = useMemo(() => [...new Set([...catRows.map(r => r.store), ...Object.keys(data.meta?.stores || {})])].sort(), [catRows, data.meta]);
   const r = openId ? data.rows.find(x => x.id === openId) : null;
@@ -86,6 +87,7 @@ export default function Tracker({ cat, data }) {
   F.stores.forEach(s => chips.push([s, () => set({ stores: F.stores.filter(x => x !== s) })]));
   if (F.s) chips.push(["In stock only", () => set({ s: false })]);
   if (F.best) chips.push(["Lowest price only", () => set({ best: false })]);
+  if (F.sale) chips.push(["On sale", () => set({ sale: false })]);
   if (F.win) chips.push(["Cheapest with the sale", () => set({ win: false })]);
   const nActive = chips.length - (F.q ? 1 : 0);
   const clearAll = () => set({ ...BLANK(), sz: F.sz, sort: F.sort });   // keeps your size
@@ -99,7 +101,7 @@ export default function Tracker({ cat, data }) {
   const [said, setSaid] = useState("");
   useEffect(() => { if (data.status !== "ready") return; const t = setTimeout(() => setSaid(`${list.length.toLocaleString()} ${one} listings${sizeNote}`), 900); return () => clearTimeout(t); }, [list.length, data.status, one, sizeNote]);
   const showMethod = () => { setMethod(true); setTimeout(() => document.getElementById("method")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }), 0); };
-  const panel = <FilterPanel cat={cat} rows={catRows} F={F} set={set} prov={st.prov} setProv={setProv} stores={stores} />;
+  const panel = <FilterPanel cat={cat} rows={catRows} F={F} set={set} prov={st.prov} setProv={setProv} stores={stores} onSale={best.size > 0} />;
   const provName = PROVINCES.find(p => p[0] === st.prov)?.[1];
 
   return (
@@ -114,7 +116,8 @@ export default function Tracker({ cat, data }) {
         </div>
         {adding && <SaleForm id="sale-form" stores={stores} onClose={() => setAdding(false)}
           onAdd={s => setMine(m => ({ list: [...activeSales(m.list).filter(x => x.store !== s.store), s] }))} />}
-        {data.status === "ready" && sales.length > 0 && <SaleBar sales={sales} applied={best.size > 0} one={one} wins={wins} winsOn={F.win} onWins={() => set({ win: !F.win })}
+        {data.status === "ready" && sales.length > 0 && <SaleBar sales={sales} applied={best.size > 0} one={one} discounted={discounted} saleOn={F.sale} onSale={() => set({ sale: !F.sale, win: false })}
+          wins={wins} winsOn={F.win} onWins={() => set({ win: !F.win, sale: false })}
           onRemove={s => setMine(m => ({ list: m.list.filter(x => !(x.store === s.store && x.pct === s.pct && x.until === s.until)) }))} />}
 
         {data.status === "ready" && kinds && <PackCount n={n} kinds={kinds} onChange={setPacks} />}

@@ -89,8 +89,9 @@ so colour-blind users can tell them apart). Store lines also differ by stroke (s
   muted "+$12.00 ship", warn "+ shipping at checkout"). On cards it has a brand-blue left edge, echoing a shelf tag.
 - **Badges:** `Lowest` (good-soft, check icon), `Out of stock` / `Backorder` (bad-soft), `Stale price` (warn outline),
   pack (`Bag`, `Case`, `Sample`), variant (outline). All 13px, 600, with text, never colour alone.
-- **Sales:** "Add a sale" (ghost button by the page title) opens an inline form. Active sales sit in one bar above the toolbar, with a
-  chip that filters to listings that became the cheapest because of a sale. Prices show the sale price, the listed price struck
+- **Sales:** "Add a sale" (ghost button by the page title) opens an inline form. Active sales sit in one bar above the toolbar, with
+  two filter chips, one on at a time: "on sale" (every discounted listing, also a toggle in Filters) and "now cheapest with the
+  sale" (beats another store only because of a sale, so never a product with one store). Prices show the sale price, the listed price struck
   through and "15% off" in `good`. A sale with `apply: false` shows in the bar with its note and leaves prices alone.
 - **How many are you buying?** a stepper (− number +) in its own bar above the toolbar, shown only while a sale with `tiers` covers
   something on the tab. The counted packs (cases, bags or both) show their total, the discount reached and shipping shared between them.

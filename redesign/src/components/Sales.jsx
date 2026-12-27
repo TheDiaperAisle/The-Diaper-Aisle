@@ -68,8 +68,13 @@ export function PackCount({ n, kinds, onChange }) {
   );
 }
 
-// the sales in effect, and how many listings became the cheapest because of them
-export function SaleBar({ sales, applied, wins, winsOn, onWins, onRemove, one }) {
+const SaleChip = ({ on, onClick, n, children }) => (
+  <button type="button" aria-pressed={on} onClick={onClick} className={"chip " + (on ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-card hover:border-accent")}>
+    <span className="num">{n.toLocaleString()}</span> {children}</button>
+);
+
+// the sales in effect, how many listings they discount, and how many became the cheapest because of them
+export function SaleBar({ sales, applied, discounted, saleOn, onSale, wins, winsOn, onWins, onRemove, one }) {
   return (
     <section aria-label="Sales applied" className="card mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2">
       <ul className="flex min-w-0 flex-1 basis-72 flex-wrap gap-x-6">
@@ -84,10 +89,12 @@ export function SaleBar({ sales, applied, wins, winsOn, onWins, onRemove, one })
           </li>
         ))}
       </ul>
-      {wins > 0 || winsOn
-        ? <button type="button" aria-pressed={winsOn} onClick={onWins} className={"chip " + (winsOn ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-card hover:border-accent")}>
-            <span className="num">{wins.toLocaleString()}</span> now cheapest with the sale</button>
-        : applied && <span className="text-sm text-muted">No {one} listing here becomes the cheapest with the sale.</span>}
+      {applied && <div role="group" aria-label="Show only" className="flex flex-wrap items-center gap-2">
+        {discounted > 0 || saleOn
+          ? <SaleChip on={saleOn} onClick={onSale} n={discounted}>on sale</SaleChip>
+          : <span className="text-sm text-muted">No {one} listing here is on sale.</span>}
+        {(wins > 0 || winsOn) && <SaleChip on={winsOn} onClick={onWins} n={wins}>now cheapest with the sale</SaleChip>}
+      </div>}
     </section>
   );
 }

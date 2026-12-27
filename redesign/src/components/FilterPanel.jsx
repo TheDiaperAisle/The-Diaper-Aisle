@@ -47,7 +47,7 @@ function Group({ f, cat, rows, value, onChange, defaultOpen }) {
   );
 }
 
-export default function FilterPanel({ cat, rows, F, set, prov, setProv, stores }) {
+export default function FilterPanel({ cat, rows, F, set, prov, setProv, stores, onSale }) {
   const counts = {}; rows.forEach(r => { counts[r.store] = (counts[r.store] || 0) + 1; });
   const picked = new Set(F.stores);
   return (
@@ -61,6 +61,7 @@ export default function FilterPanel({ cat, rows, F, set, prov, setProv, stores }
       </label>
       <div className="border-t border-line py-2">
         <Toggle checked={F.s} onChange={v => set({ s: v })}>In stock only</Toggle>
+        {onSale && <Toggle checked={F.sale} onChange={v => set({ sale: v, win: false })} hint="Every listing a current store sale takes money off">On sale</Toggle>}
         <Toggle checked={F.best} onChange={v => set({ best: v })} hint="One row per product and size: the cheapest delivered">Lowest price only</Toggle>
       </div>
       <fieldset className="border-t border-line py-3">

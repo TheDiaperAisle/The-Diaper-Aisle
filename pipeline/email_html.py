@@ -248,7 +248,6 @@ def render(d, date, logo_src="cid:att0", deals=None):
     heading = "Store sales" if not (quiet or changes or back or oos or new or gone or issues) else "Daily price update"
 
     # ---- summary badges ----
-    up = sum(1 for c in changes if c["new"] > c["old"])
     badges = []
     if d.get("new_sales"):
         n = len(d["new_sales"])
@@ -259,7 +258,7 @@ def render(d, date, logo_src="cid:att0", deals=None):
     if issues:
         badges.append(pill(f"! {len(issues)} to check", RED_DEEP, WHITE))
     if changes:
-        badges.append(pill(f"$ {len(changes)} price change{'s' if len(changes) != 1 else ''}" + (f" &middot; {up} up" if up else ""), SKY, INK, INK))
+        badges.append(pill(f"$ {len(changes)} price drop{'s' if len(changes) != 1 else ''}", SKY, INK, INK))
     if oos:
         badges.append(pill(f"{len(oos)} out of stock", WHITE, RED_DEEP, RED_DEEP))
     if back:
@@ -278,8 +277,8 @@ def render(d, date, logo_src="cid:att0", deals=None):
 <tr><td style="padding:32px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
     <td style="background-color:{FROST};border-radius:16px;padding:24px;text-align:center;font-family:{FONT};">
-      <div style="font-size:20px;line-height:26px;font-weight:600;color:{INK};">No price or stock changes today.</div>
-      <div style="font-size:14px;line-height:20px;color:{TEAL};padding-top:4px;">Every shelf looks the same as yesterday.</div>
+      <div style="font-size:20px;line-height:26px;font-weight:600;color:{INK};">No price drops or stock changes today.</div>
+      <div style="font-size:14px;line-height:20px;color:{TEAL};padding-top:4px;">Nothing got cheaper, sold out or came back since yesterday.</div>
     </td></tr></table>
 </td></tr>''')
 
@@ -294,16 +293,14 @@ def render(d, date, logo_src="cid:att0", deals=None):
     if changes:
         def change_row(c):
             p, det, st = split_item(c["item"])
-            is_up = c["new"] > c["old"]
-            pct = f'{"&#9650;" if is_up else "&#9660;"} {c["pct"]:+.1f}%' if c.get("pct") is not None else ""
-            colour = RED_DEEP if is_up else GREEN_DEEP
+            pct = f'&#9660; {c["pct"]:+.1f}%' if c.get("pct") is not None else ""
             right = (f'<div style="font-size:15px;line-height:20px;font-weight:700;color:{INK};">{money(c["new"])}</div>'
                      f'<div style="font-size:13px;line-height:18px;color:{TEAL};"><s>{money(c["old"])}</s></div>'
-                     f'<div style="font-size:12px;line-height:16px;font-weight:700;color:{colour};padding-top:2px;">'
-                     f'{pct} {"up" if is_up else "down"}</div>' + delivered_html(c))
+                     f'<div style="font-size:12px;line-height:16px;font-weight:700;color:{GREEN_DEEP};padding-top:2px;">'
+                     f'{pct} down</div>' + delivered_html(c))
             swing = pill("&#9888; Large price swing", RED_DEEP, WHITE) if c.get("swing") else ""
             return item_row(p, det, st, right, sub=f'<div style="padding-top:6px;">{swing}</div>' if swing else "", url=c.get("url"))
-        body.append(section("Price changes", len(changes), by_cat(changes, change_row), BLUE))
+        body.append(section("Price drops", len(changes), by_cat(changes, change_row), BLUE))
 
     for title, items, accent, tag in (("Back in stock", back, GREEN_DEEP, pill("In stock", WHITE, GREEN_DEEP, GREEN_DEEP)),
                                       ("Newly out of stock", oos, RED_DEEP, pill("Sold out", WHITE, RED_DEEP, RED_DEEP))):
@@ -386,7 +383,7 @@ def public_view(d):
     p = dict(d, issues=[], sales_to_check=[])
     banner = re.sub(r";?\s*\d+ (?:problem|sale)s? to check", "", d.get("banner", "")).replace(": .", ":").rstrip(" .;") + "."
     if banner.strip() in ("Dip Aisle:.", "Dip Aisle."):
-        banner = "Dip Aisle: no price or stock changes today."
+        banner = "Dip Aisle: no price drops or stock changes today."
     p["banner"] = banner
     lines = (d.get("report") or "").split("\n")
     out, skip = [], False
@@ -408,15 +405,10 @@ def public_view(d):
 
 
 def subject(view, date):
-    """Scoreboard subject (owner 2026-11-03): 'Diaper Aisle · Nov 3: 42 ↓ 29 ↑ · 3 sold out · 2 back · 16 new'.
+    """Scoreboard subject (owner 2026-11-03): 'Diaper Aisle · Nov 3: 42 ↓ · 3 sold out · 2 back · 16 new'.
     Only non-zero parts; the owner edition adds '⚠ N to check' when there are problems."""
     import datetime as _dt
-    ch = view.get("price_changes", [])
-    down = sum(1 for c in ch if c["new"] < c["old"])
-    up = sum(1 for c in ch if c["new"] > c["old"])
-    parts = []
-    if down or up:
-        parts.append(" ".join(x for x in ((f"{down} ↓" if down else ""), (f"{up} ↑" if up else "")) if x))
+    parts = [f"{len(view['price_changes'])} ↓"] if view.get("price_changes") else []
     for key, word in (("out_of_stock", "sold out"), ("back_in_stock", "back"), ("new_listings", "new"), ("removed_listings", "removed")):
         if view.get(key):
             parts.append(f"{len(view[key])} {word}")
@@ -435,25 +427,24 @@ def subject(view, date):
     return f"Diaper Aisle · {day}: " + (" · ".join(parts) if parts else "no changes")
 
 
-# Price changes smaller than this (in %) are left out of the email as noise; the tracker keeps them
+# Price drops smaller than this (in %) are left out of the email as noise; the tracker keeps them
 # (owner 2026-11-05: 1%, raised to 5% on 2026-11-08)
 EMAIL_MIN_PCT = 5.0
 
 
 def drop_small_changes(d):
-    """The email's copy of the day: price changes under EMAIL_MIN_PCT removed from the list, the report text and the
+    """The email's copy of the day: price drops under EMAIL_MIN_PCT removed from the list, the report text and the
     banner's count."""
     ch = d.get("price_changes", [])
     keep = [c for c in ch if c.get("pct") is None or abs(c["pct"]) >= EMAIL_MIN_PCT]
     if len(keep) == len(ch):
         return d
     d = dict(d, price_changes=keep)
-    up = sum(1 for c in keep if c["new"] > c["old"])
-    part = f"{len(keep)} price change{'s' if len(keep) != 1 else ''} ({up} up / {len(keep) - up} down)" if keep else ""
-    banner = re.sub(r"\d+ price changes? \([^()]*(?:\([^()]*\)[^()]*)*\)", part, d.get("banner", ""))
+    part = f"{len(keep)} price drop{'s' if len(keep) != 1 else ''}" if keep else ""
+    banner = re.sub(r"\d+ price drops? \([^()]*(?:\([^()]*\)[^()]*)*\)", part, d.get("banner", ""))
     banner = re.sub(r":\s*;\s*", ": ", re.sub(r";\s*;", ";", banner)).replace(": .", ":").strip()
     if re.fullmatch(r"Dip Aisle:\s*\.?", banner):
-        banner = "Dip Aisle: no price or stock changes today."
+        banner = "Dip Aisle: no price drops or stock changes today."
     d["banner"] = banner
     lines, out, i = (d.get("report") or "").split("\n"), [], 0
     small = re.compile(r"\(([+-]?\d+(?:\.\d+)?)%\)")
@@ -461,7 +452,7 @@ def drop_small_changes(d):
         ln = lines[i]
         if i == 0:
             out.append(banner)
-        elif re.match(r"PRICE CHANGES(?: · [A-Z-]+)? \(\d+\)$", ln):
+        elif re.match(r"PRICE DROPS(?: · [A-Z-]+)? \(\d+\)$", ln):
             head = ln.rsplit(" (", 1)[0]
             body = []
             i += 1
@@ -484,7 +475,7 @@ def drop_small_changes(d):
 
 def build(changes_json, date, outdir, deals_json=None):
     """Write both editions and plan.json. An edition is only sent when it has something to say:
-    full (owner) = any change or any problem; public (everyone else) = any price/stock/listing change.
+    full (owner) = any change or any problem; public (everyone else) = any price drop or stock/listing change.
     No email at all on a quiet day (owner 2026-10-30)."""
     import os
     os.makedirs(outdir, exist_ok=True)

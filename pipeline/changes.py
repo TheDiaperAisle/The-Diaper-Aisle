@@ -10,6 +10,8 @@ Prints JSON with:
   issues   (list of data-quality problems found during the scrape)
   banner   (one short line for a phone notification)
   report   (the full plain-text report)
+price_changes holds price drops only: increases are left out of the report, the emails and the push notification
+(owner 2026-12-27). data/ and the tracker keep every price.
 Stale (carried-forward) rows are ignored for change detection, since they were not re-read today.
 """
 import datetime, json, os, re, sys
@@ -198,7 +200,7 @@ def main():
             continue
         if p.get("stale"):
             continue
-        if r["price"] != p["price"]:
+        if r["price"] < p["price"]:   # drops only (owner 2026-12-27)
             d_old, _ = delivered(r, p["price"])
             d_new, quoted = delivered(r, r["price"])
             changes.append({"id": k, "cat": r.get("cat"), "item": label(r), "old": p["price"], "new": r["price"],
@@ -274,9 +276,7 @@ def main():
         head.append(f"{len(new_sales)} new store sale{'s' if len(new_sales) != 1 else ''} ("
                     + ", ".join(f"{s['store']} {s['pct']:g}%" for s in new_sales) + ")")
     if changes:
-        up = sum(1 for c in changes if c["new"] > c["old"])
-        dirs = " / ".join(x for x in (f"{up} up" if up else "", f"{len(changes) - up} down" if len(changes) - up else "") if x)
-        head.append(f"{len(changes)} price change{'s' if len(changes) != 1 else ''} ({dirs}; {by_store(changes)})")
+        head.append(f"{len(changes)} price drop{'s' if len(changes) != 1 else ''} ({by_store(changes)})")
     if oos:
         head.append(f"{len(oos)} out of stock ({by_store(oos)})")
     if back:
@@ -289,11 +289,11 @@ def main():
         head.append(f"{len(sales_to_check)} sale{'s' if len(sales_to_check) != 1 else ''} to check")
     if issues:
         head.append(f"{len(issues)} problem{'s' if len(issues) != 1 else ''} to check")
-    banner = "Dip Aisle: " + ("; ".join(head) if head else "no price or stock changes today") + "."
+    banner = "Dip Aisle: " + ("; ".join(head) if head else "no price drops or stock changes today") + "."
 
     lines = [banner]
     def by_cat(title, items, fmt):
-        """one text section per category: 'PRICE CHANGES · DIAPERS (n)'"""
+        """one text section per category: 'PRICE DROPS · DIAPERS (n)'"""
         out = []
         for cat in list(CAT_NAMES) + [None]:
             grp = [x for x in items if (x.get("cat") if x.get("cat") in CAT_NAMES else None) == cat]
@@ -302,7 +302,7 @@ def main():
         return out
     sections = [("PROBLEMS", [f"- {i}" for i in issues]), ("SALES TO CHECK", [check_line(s) for s in sales_to_check]),
                 ("STORE SALES", [sale_line(s) for s in active_sales])]
-    sections += by_cat("PRICE CHANGES", changes, lambda c: f"- {c['item']}: {money(c['old'])} → {money(c['new'])} ({c['pct']:+.1f}%)" + delivered_note(c)
+    sections += by_cat("PRICE DROPS", changes, lambda c: f"- {c['item']}: {money(c['old'])} → {money(c['new'])} ({c['pct']:+.1f}%)" + delivered_note(c)
                          + (" · ⚠ LARGE PRICE SWING" if c.get("swing") else ""))
     sections += by_cat("BACK IN STOCK", back, lambda x: f"- {x['item']}: {money(x['price'])}" + delivered_note(x))
     sections += by_cat("NEWLY OUT OF STOCK", oos, lambda x: f"- {x['item']}: {money(x['price'])}" + delivered_note(x))

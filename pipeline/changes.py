@@ -12,10 +12,13 @@ Prints JSON with:
   report   (the full plain-text report)
 price_changes holds price drops only: increases are left out of the report, the emails and the push notification
 (owner 2026-12-27). data/ and the tracker keep every price.
+Samples are left out of all five lists, unless they cost no more per piece delivered than the bags and cases in their
+category (owner 2027-01-02, see price_limits). data/ and the tracker keep them too.
 Stale (carried-forward) rows are ignored for change detection, since they were not re-read today.
 """
 import datetime, json, os, re, sys
 from collections import Counter
+from statistics import quantiles
 
 NO_CAP_BRANDS = {"TENA", "Prevail", "Attends"}  # capacity usually not advertised; never flag it as missing
 
@@ -80,6 +83,36 @@ def delivered(r, price):
     return round((price + (fee or 0)) / r["qty"], 3), fee is None
 
 
+SAMPLE_MAX_QTY = 3   # up to this many pieces is a sample, whatever the store calls it (Healthwick sells a "Bag" of 2)
+
+
+def is_sample(r):
+    return r.get("pkg") == "Sample" or bool(r.get("qty") and r["qty"] <= SAMPLE_MAX_QTY)
+
+
+def price_limits(rows):
+    """-> {cat: top of the category's normal price range}: the delivered price per piece that 90% of its in-stock bags
+    and cases stay under. Not the highest price, which is set by a few extreme listings. Listings with shipping quoted
+    at checkout have no known delivered price and don't count."""
+    by_cat = {}
+    for r in rows:
+        if r.get("stale") or not r.get("avail") or is_sample(r):
+            continue
+        d, quoted = delivered(r, r["price"])
+        if d is not None and not quoted:
+            by_cat.setdefault(r.get("cat"), []).append(d)
+    return {cat: quantiles(ds, n=10, method="inclusive")[-1] for cat, ds in by_cat.items() if len(ds) > 1}
+
+
+def reported(r, limits):
+    """False for a sample that isn't known to be within its category's price range (owner 2027-01-02)"""
+    if not is_sample(r):
+        return True
+    d, quoted = delivered(r, r["price"])
+    limit = limits.get(r.get("cat"))
+    return d is not None and not quoted and limit is not None and d <= limit
+
+
 def unit(x):
     return f"${x:.{3 if x < 1 else 2}f}"
 
@@ -94,7 +127,9 @@ def delivered_note(c):
 
 
 def best_note(x):
-    b = x.get("best")
+    if "best" not in x:
+        return ""
+    b = x["best"]
     if not b:
         return " · only listing of this product and size"
     return f" · cheapest elsewhere {unit(b['d'])}/{x['one']}{' + shipping' if b['ship_quoted'] else ''} @ {b['store']} ({b['pkg']})"
@@ -172,9 +207,13 @@ def main():
         renamed = {k: v for k, v in renamed.items() if list(renamed.values()).count(v) == 1}
 
     # cheapest delivered price per piece for each product + size (ck) across all stores, for comparing new listings
-    by_ck = {}
+    limits = price_limits(out.values())
+    by_ck, left_out = {}, {}   # left_out: {ck: ids of samples not reported}
     for r in out.values():
         if r.get("stale") or not r.get("avail") or not r.get("ck"):
+            continue
+        if not reported(r, limits):
+            left_out.setdefault(r["ck"], set()).add(r["id"])
             continue
         d, q = delivered(r, r["price"])
         if d is not None:
@@ -191,12 +230,15 @@ def main():
     changes, back, oos, new, gone = [], [], [], [], []
     for k, r in out.items():
         p = prev.get(k) or prev.get(renamed.get(k))
-        if r.get("stale"):
+        if r.get("stale") or not reported(r, limits):
             continue
         if not p:
             d_new, quoted = delivered(r, r["price"])
             new.append({"id": k, "cat": r.get("cat"), "item": label(r), "price": r["price"], "avail": r.get("avail"), "url": r.get("url"),
-                        "d_new": d_new, "ship_quoted": quoted, "one": ONE.get(r.get("cat"), "piece"), "best": best_other(r)})
+                        "d_new": d_new, "ship_quoted": quoted, "one": ONE.get(r.get("cat"), "piece")})
+            best = best_other(r)
+            if best or not left_out.get(r.get("ck")):   # no "best" when a left-out sample is the only other listing
+                new[-1]["best"] = best
             continue
         if p.get("stale"):
             continue
@@ -215,7 +257,7 @@ def main():
                  "d_new": d_new, "ship_quoted": quoted, "one": ONE.get(r.get("cat"), "piece")}
             (back if r.get("avail") else oos).append(x)
     for k, p in prev.items():
-        if k not in out and k not in renamed.values() and p["store"] not in stale_stores:
+        if k not in out and k not in renamed.values() and p["store"] not in stale_stores and reported(p, limits):
             gone.append({"id": k, "cat": p.get("cat"), "item": label(p), "price": p["price"], "url": p.get("url")})
     # diapers, pull-ups and boosters are reported separately (owner 2026-11-10)
     for lst in (changes, back, oos, new, gone):
